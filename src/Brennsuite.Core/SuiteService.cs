@@ -119,7 +119,7 @@ public sealed class SuiteService
             if (request.Kind == OutputKind.Burn)
             {
                 // This path is entered only after the user explicitly selects Burn and starts the job in the app.
-                await new NativeBurnerService().BurnIsoAsync(finalPath,request.Recorder,new Progress<JobProgress>(s=>progress.Report(new(90+s.Percent*.10,s.Message))),cancellationToken,requestMedia:requestMedia);
+                await new NativeBurnerService().BurnIsoAsync(finalPath,request.Recorder,new Progress<JobProgress>(s=>progress.Report(s with { Percent = 90 + s.Percent * .10 })),cancellationToken,requestMedia:requestMedia);
             }
             try
             {
