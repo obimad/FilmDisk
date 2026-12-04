@@ -57,7 +57,7 @@ internal static class Program
                 Assert(audioChecks.Length == 2 && audioChecks.All(x => x.IsChecked == true), "Medieninspektor bietet alle aktivierten Audiostreams einzeln an");
                 audioChecks[1].IsChecked = false;
                 Assert(!film.Info.AudioStreams[1].Enabled && (bool)Field(window, "_dirty"), "Tonspur-Auswahl wird unmittelbar im Projekt gespeichert");
-                var qualityChoice = ((StackPanel)Field(window, "_outputProperties")).Children.OfType<ComboBox>().Single(x => x.Items.Cast<object>().Any(option => option.GetType().GetProperty("Value")?.GetValue(option) is RenderQuality));
+                var qualityChoice = Controls((StackPanel)Field(window, "_outputProperties")).OfType<ComboBox>().Single(x => x.Items.Cast<object>().Any(option => option.GetType().GetProperty("Value")?.GetValue(option) is RenderQuality));
                 qualityChoice.SelectedIndex = 0;
                 Assert(project.Quality == RenderQuality.Fast, "Ausgabe-Qualitätsauswahl aktualisiert das Core-Modell");
                 Invoke(window, "SetEditingEnabled", false);

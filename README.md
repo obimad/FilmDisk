@@ -4,17 +4,19 @@ Native deutschsprachige Windows-Anwendung für eigene Filmprojekte, gestaltbare 
 
 ## Starten
 
-Die Desktop-Verknüpfung **FilmDisk** oder `Start-FilmDisk.cmd` starten. Die Version 0.2 liegt getrennt unter `artifacts/releases/FilmDisk-0.2.0`; dieses Verzeichnis zusammenlassen. Dort liegen Programm, lokale Authoring-Engine und Werkzeuge. Für diesen Rechner wird die vorhandene .NET-8-Desktoplaufzeit verwendet; Administratorrechte sind nicht nötig. Ältere Projekte mit der Endung `.brennsuite.json` bleiben lesbar.
+Die Desktop-Verknüpfung **FilmDisk** oder `Start-FilmDisk.cmd` starten. Die aktuelle Distribution liegt getrennt unter `artifacts/releases/FilmDisk-0.2.1`; dieses Verzeichnis zusammenlassen. Dort liegen Programm, lokale Authoring-Engine und Werkzeuge. Für diesen Rechner wird die vorhandene .NET-8-Desktoplaufzeit verwendet; Administratorrechte sind nicht nötig. Ältere Projekte mit der Endung `.brennsuite.json` bleiben lesbar.
 
 ## Dein erster Filmabend
 
 1. **Medien:** Hauptfilm und Bonusclips hinzufügen oder hineinziehen. Rolle und Namen ändern. Bei Bedarf ein Video als Intro festlegen. Pro Film Kapitel anlegen und die gewünschten Tonspuren auswählen. „Aufrufendes Menü“ führt nach einem Film automatisch zurück zur zuletzt benutzten Menüseite.
 2. **Menü gestalten:** Haupt- und Bonusmenü sind vorbereitet. Texte, Buttons und Bilder hinzufügen; PNG-Transparenz bleibt erhalten. Auf der Fläche verschieben, an der türkisen Ecke skalieren oder die Werte rechts eingeben. Im Objektinspektor Aktion und Zielfilm/Zielmenü zuweisen. Ein Kapitelbutton erhält zusätzlich eine Zeitposition. Jeder Menüseite lassen sich ein eigener Bild-/Videohintergrund, Musik und eine Dauer zuordnen.
 3. **Vorschau:** „Disc starten“ spielt zuerst das Intro. Menübuttons mit Maus oder Pfeiltasten/Enter bedienen. Die Menüvorschau und die erzeugten Menübilder verwenden denselben Renderer. Die Videovorschau nutzt Windows-Codecs; falls ein Codec fehlt, steht „Im Systemplayer öffnen“ zur Verfügung. Der Export arbeitet unabhängig davon mit FFmpeg.
-4. **Ausgabe:** DVD-Video, Blu-ray oder UHD wählen, dann **ISO-Image** und einen Dateipfad. Hierfür ist kein Brenner erforderlich. Ausgabeordner und Ordner für die dauerhaft erhaltenen Disc-Dateien lassen sich getrennt auswählen und als Vorgabe speichern. Alternativ einen Disc-Ordner ausgeben oder nach Image-Erstellung auf einen Rohling brennen. Das eigene Brennmodul nutzt Windows IMAPI2; Nero wird nicht benötigt. Unter Oberflächendesign zwischen gebürstetem Silber, Schwarz und Nachtblau wechseln.
+4. **Ausgabe:** DVD-Video, Blu-ray oder UHD wählen, dann **ISO-Image** und einen Dateipfad. Hierfür ist kein Brenner erforderlich. Format/Kapazität und Videonorm/Kodierung stehen jeweils nebeneinander; erweiterte Kodieroptionen sind eingeklappt. Ausgabeordner und Ordner für die dauerhaft erhaltenen Disc-Dateien lassen sich getrennt auswählen und als Vorgabe speichern. Alternativ einen Disc-Ordner ausgeben oder nach Image-Erstellung auf einen Rohling brennen. Das eigene Brennmodul nutzt Windows IMAPI2; Nero wird nicht benötigt.
 5. **Disc-Archiv & Brennen:** Bestehende ISO-Abbilder und fertige VIDEO_TS-/BDMV-Ordner aufnehmen. Einen Disc-Ordner ohne Neukodierung in eine ISO verpacken oder ein ISO direkt brennen. Brenner, Schreibgeschwindigkeit und vollständige Datenüberprüfung auswählen. Brennen erfolgt nach Bestätigung auf einen leeren Rohling; vorhandene Discs werden nicht automatisch gelöscht.
 
 Vor dem Export zeigt die Software fehlende Dateien und ungültige Verknüpfungen. Beim Löschen einer Menüseite oder eines Films müssen betroffene Buttonziele neu zugeordnet werden. Projekte werden als `.brennsuite.json` gespeichert; Originalmedien bleiben an ihrem Speicherort. Für einen anderen Rechner müssen diese ebenfalls mitgenommen und gegebenenfalls neu zugeordnet werden.
+
+Das Zahnrad **Einstellungen** oben rechts neben „Speichern unter…“ öffnet die globale Oberflächenwahl: gebürstetes Nachtblau, Silber oder Schwarz. Sie gilt sofort und wird unabhängig vom Projekt gespeichert.
 
 ## Auf diesem Rechner
 
@@ -36,7 +38,7 @@ Eine passende Auflösung allein genügt nicht. Die vollständige Prüfung liest 
 
 Vor einer ohnehin nötigen SDR-Umwandlung, etwa Full-HD-AVC nach DVD, entfällt die aufwendige Vollprüfung. Kandidaten für unveränderte Videoübernahme und erforderliche HDR-Prüfungen werden weiter vollständig untersucht. Analysen liegen formatunabhängig im lokalen Cache unter `%LocalAppData%/Brennsuite/media-cache-v2`. Pfad, Dateigröße, Änderungszeit sowie Stichproben am Anfang und Ende identifizieren das Quellmaterial. Eine normale Änderung der Quelldatei verwirft den Cache. Tonspurabwahlen bleiben projektspezifisch.
 
-Der Fortschritt zeigt Bild-/Tonverarbeitung, Zusammenführung, Menüerstellung, Disc-Navigation und ISO-Schreiben getrennt. Zeitposition, Geschwindigkeit und geschätzte Restzeit kommen während FFmpeg-Verarbeitung aus dem laufenden Prozess. Die Filmphasen sind nach Laufzeiten gewichtet. Die Gesamtanzeige gewichtet Arbeitsschritte näherungsweise; sie ist keine genaue Zeitprognose für den gesamten Auftrag.
+Der Fortschritt zeigt Gesamtauftrag und aktuellen Arbeitsschritt getrennt. Im normalen Fenster stehen nur eine knappe Meldung wie „Hauptfilm wird gerendert“ und die Prozentbalken. Detaillierte Zeitposition, Geschwindigkeit, Restzeit und technische Befehle stehen im unteren, standardmäßig geschlossenen Bereich „Verlauf und technische Details“ und in der Logdatei. Die Filmphasen sind nach Laufzeiten gewichtet. Die Gesamtanzeige gewichtet Arbeitsschritte näherungsweise; sie ist keine genaue Zeitprognose für den gesamten Auftrag.
 
 ## Menüeditor
 

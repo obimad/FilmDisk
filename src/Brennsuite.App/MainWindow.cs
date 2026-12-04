@@ -36,8 +36,10 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock _status = new(), _hardware = new(), _previewStatus = new();
     private readonly TextBox _log = new() { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     private readonly ProgressBar _progress = new() { Height = 8, Minimum = 0, Maximum = 100 };
+    private readonly TextBlock _totalStatus = new() { Text = "Gesamtfortschritt · 0 %", Foreground = B("#A9C0D1"), Margin = new Thickness(0, 16, 0, 6) };
+    private readonly Expander _detailsExpander = new() { Header = "Verlauf und technische Details", IsExpanded = false, Margin = new Thickness(0, 18, 0, 0), Foreground = B("#A9C0D1") };
     private readonly ProgressBar _stageProgress = new() { Height = 6, Minimum = 0, Maximum = 100, Foreground = B("#50D5C0"), Background = B("#0D1420"), Margin = new Thickness(0, 10, 0, 0) };
-    private readonly TextBlock _stageStatus = new() { Text = "Keine aktive Phase.", Foreground = B("#A9C0D1"), Margin = new Thickness(0, 5, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _stageStatus = new() { Text = "Keine aktive Phase.", Foreground = B("#A9C0D1"), Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap, MaxHeight = 72 };
     private readonly OutputRequest _output = new();
     private string[] _recorders = [];
     private CancellationTokenSource? _job;
@@ -130,9 +132,10 @@ public sealed partial class MainWindow : Window
         var top = new Grid { Margin = new Thickness(22, 18, 16, 12) }; top.ColumnDefinitions.Add(new ColumnDefinition()); top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
         var brandRow = Row(); brandRow.Children.Add(new Image { Source = MenuRenderer.LoadImage(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Brennsuite.png")) ?? new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Brennsuite;component/Assets/Brennsuite.png")), Width = 56, Height = 56, Margin = new Thickness(0, 0, 12, 0) });
         var brand = new StackPanel(); brand.Children.Add(new TextBlock { Text = "FilmDisk", FontSize = 26, FontWeight = FontWeights.SemiBold, Foreground = B("#50D5C0") }); brand.Children.Add(new TextBlock { Text = "by Digital Audit", Foreground = B("#8DABC1"), Margin = new Thickness(0, 3, 0, 0) }); brandRow.Children.Add(brand); top.Children.Add(brandRow);
-        var toolbar = _projectToolbar; Grid.SetColumn(toolbar, 1); top.Children.Add(toolbar);
+        var topActions = Row(); Grid.SetColumn(topActions, 1); top.Children.Add(topActions); var toolbar = _projectToolbar; topActions.Children.Add(toolbar);
         toolbar.Children.Add(Btn("Neues Projekt", async () => { if (await ConfirmSave()) { _project = DiscProject.CreateDefault(); _project.RenderEngine = RenderEngine.Automatic; _output.Path = ""; _output.Kind = OutputKind.Iso; _advancedEngine = false; ApplyDefaultFolders(); _projectFile = null; ResetProject(); } }));
         toolbar.Children.Add(Btn("Öffnen…", OpenProject)); toolbar.Children.Add(Btn("Speichern", () => SaveProject())); toolbar.Children.Add(Btn("Speichern unter…", () => SaveProject(true)));
+        topActions.Children.Add(Btn("⚙ Einstellungen", ShowSettings, "Oberfläche und Darstellung"));
         var bottom = new Border { Background = B("#0A111B"), Padding = new Thickness(22, 10, 22, 10) }; DockPanel.SetDock(bottom, Dock.Bottom); _status.Text = "Bereit"; _status.Foreground = B("#9BB2C5"); bottom.Child = _status; root.Children.Add(bottom);
         _tabs.Margin = new Thickness(16, 0, 16, 12); _tabs.Background = B("#101722"); _tabs.BorderBrush = B("#314359"); root.Children.Add(_tabs);
         _tabs.Items.Add(Tab("01  Medien", BuildMedia()));
@@ -201,16 +204,16 @@ public sealed partial class MainWindow : Window
     {
         var grid = Columns(1, 1.4); grid.Margin = new Thickness(20);
         grid.Children.Add(Panel(_outputProperties));
-        var right = new DockPanel { Margin = new Thickness(22, 0, 0, 0) }; Grid.SetColumn(right, 1); grid.Children.Add(right);
-        var header = new StackPanel(); header.Children.Add(Heading("Bereit für den großen Bildschirm", "ISO-Dateien lassen sich auch ohne eingebautes Laufwerk erstellen.")); _hardware.TextWrapping = TextWrapping.Wrap; _hardware.Foreground = B("#50D5C0"); _hardware.Margin = new Thickness(0, 0, 0, 18); header.Children.Add(_hardware); header.Children.Add(new ScrollViewer { Content = _actualEncoding, MaxHeight = 130, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        var controls = Row(); _export.Background = B("#146E65"); _export.Click += async (_, _) => await Export(); controls.Children.Add(_export); _cancel.Click += (_, _) => { _job?.Cancel(); _status.Text = "Abbruch angefordert – aktueller Prozess wird beendet…"; EndStageProgress("Abbruch angefordert."); }; controls.Children.Add(_cancel); controls.Children.Add(Btn("Hardware prüfen", DetectHardware)); header.Children.Add(controls); header.Children.Add(_progress); header.Children.Add(_stageProgress); header.Children.Add(_stageStatus); DockPanel.SetDock(header, Dock.Top); right.Children.Add(header);
-        _log.Margin = new Thickness(0, 18, 0, 0); right.Children.Add(_log); return grid;
+        var right = new Grid { Margin = new Thickness(22, 0, 0, 0) }; right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); right.RowDefinitions.Add(new RowDefinition()); right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); Grid.SetColumn(right, 1); grid.Children.Add(right);
+        var header = new StackPanel(); header.Children.Add(Heading("Ausgabe erstellen", "ISO-Dateien funktionieren auch ohne eingebautes Laufwerk.")); _hardware.TextWrapping = TextWrapping.Wrap; _hardware.Foreground = B("#A9C0D1"); _hardware.Margin = new Thickness(0, 0, 0, 8); header.Children.Add(_hardware); header.Children.Add(_actualEncoding);
+        var controls = new WrapPanel(); _export.Background = B("#146E65"); _export.Click += async (_, _) => await Export(); controls.Children.Add(_export); _cancel.Click += (_, _) => { _job?.Cancel(); _status.Text = "Abbruch angefordert – aktueller Prozess wird beendet…"; EndStageProgress("Abbruch angefordert."); }; controls.Children.Add(_cancel); controls.Children.Add(Btn("Hardware prüfen", DetectHardware)); header.Children.Add(controls); header.Children.Add(_totalStatus); header.Children.Add(_progress); header.Children.Add(new TextBlock { Text = "Aktuelle Phase", Foreground = B("#A9C0D1"), Margin = new Thickness(0, 16, 0, 0) }); header.Children.Add(_stageProgress); header.Children.Add(_stageStatus); right.Children.Add(header);
+        _log.Margin = new Thickness(0, 10, 0, 0); _log.Height = 220; _detailsExpander.Content = _log; Grid.SetRow(_detailsExpander, 2); right.Children.Add(_detailsExpander); return grid;
     }
 
     private void ResetProject()
     {
         StopPlayback();
-        _progress.Value = 0; EndStageProgress("Keine aktive Phase.");
+        _progress.Value = 0; _totalStatus.Text = "Gesamtfortschritt · 0 %"; EndStageProgress("Keine aktive Phase."); ResetEncodingStatus();
         _loading = true;
         _element = null; _page = null; _media.ItemsSource = _project.Media; _menus.ItemsSource = _project.Menus;
         _menus.SelectedIndex = _project.Menus.Count > 0 ? 0 : -1;
@@ -490,26 +493,32 @@ public sealed partial class MainWindow : Window
 
     private void OutputProperties()
     {
-        _outputProperties.Children.Clear(); var panel = _outputProperties;
-        panel.Children.Add(Heading("Disc & Ausgabe")); TextField(panel, "Projekttitel", _project, nameof(_project.Name), () => { UpdateTitle(); if (!string.IsNullOrWhiteSpace(_project.OutputFolder)) _output.Path = Path.Combine(_project.OutputFolder, SafeName(_project.Name) + (_output.Kind == OutputKind.Folder ? "-Disc" : ".iso")); });
-        Choice(panel, "Oberfläche", new[] { new Option("Nachtblau · gebürstet", "NightBlue"), new Option("Silber · gebürstet", "Silver"), new Option("Schwarz · gebürstet", "Black") }, _userSettings.SurfaceTheme, value => { _userSettings.SurfaceTheme = (string)value; UserSettingsStore.Save(_userSettings); MetalTheme.Apply(this, _userSettings.SurfaceTheme); });
-        Choice(panel, "Disc-Format", new[] { new Option("DVD-Video · SD", DiscFormat.Dvd), new Option("Blu-ray · Full HD", DiscFormat.BluRay), new Option("Ultra HD Blu-ray · 4K", DiscFormat.Uhd) }, _project.Format, value => { _project.Format = (DiscFormat)value; _project.CapacityGb = _project.Format == DiscFormat.Dvd ? 4.7 : _project.Format == DiscFormat.BluRay ? 25 : 66; Dirty(); OutputProperties(); UpdateHardwareText(); });
+        _outputProperties.Children.Clear(); var panel = _outputProperties; _outputPathInput = null;
+        panel.Children.Add(new TextBlock { Text = "Disc & Ausgabe", FontSize = 19, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 9), Foreground = B("#E5EDF4") });
+        TextField(panel, "Projekttitel", _project, nameof(_project.Name), () =>
+        {
+            UpdateTitle(); if (string.IsNullOrWhiteSpace(_project.OutputFolder)) return;
+            _output.Path = Path.Combine(_project.OutputFolder, SafeName(_project.Name) + (_output.Kind == OutputKind.Folder ? "-Disc" : ".iso")); if (_outputPathInput != null) _outputPathInput.Text = _output.Path;
+        });
+        ((TextBlock)panel.Children[^2]).Margin = new Thickness(0, 1, 0, 3); ((TextBox)panel.Children[^1]).Padding = new Thickness(6, 4, 6, 4); ((TextBox)panel.Children[^1]).Margin = new Thickness(0, 0, 0, 5);
+        var disc = CompactPair(panel);
+        CompactChoice(disc.Left, "Disc-Format", new[] { new Option("DVD-Video · SD", DiscFormat.Dvd), new Option("Blu-ray · Full HD", DiscFormat.BluRay), new Option("Ultra HD Blu-ray · 4K", DiscFormat.Uhd) }, _project.Format, value => { _project.Format = (DiscFormat)value; _project.CapacityGb = _project.Format == DiscFormat.Dvd ? 4.7 : _project.Format == DiscFormat.BluRay ? 25 : 66; Dirty(); OutputProperties(); UpdateHardwareText(); });
         var capacities = _project.Format == DiscFormat.Dvd ? new[] { 4.7, 8.5 } : _project.Format == DiscFormat.BluRay ? new[] { 25d, 50d } : new[] { 66d, 100d };
-        Choice(panel, "Rohling-Kapazität", capacities.Select(x => new Option(x.ToString("0.#", CultureInfo.CurrentCulture) + " GB", x)), _project.CapacityGb, value => { _project.CapacityGb = (double)value; Dirty(); });
-        Choice(panel, "Videonorm (DVD)", new[] { new Option("PAL · 25 Bilder/s", true), new Option("NTSC · 29,97 Bilder/s", false) }, _project.Pal, value => { _project.Pal = (bool)value; Dirty(); });
-        Choice(panel, "Kodierung", new[] { new Option("Automatisch · kompatible Streams übernehmen", EncodingPolicy.Automatic), new Option("Nie neu kodieren · nur geprüfte Streams", EncodingPolicy.Never), new Option("Immer neu kodieren", EncodingPolicy.Always) }, _project.EncodingPolicy, value => { _project.EncodingPolicy = (EncodingPolicy)value; Dirty(); });
-        AddEngineChoices(panel);
-        Choice(panel, "Renderqualität", new[] { new Option("Schnell · kürzere Kodierzeit", RenderQuality.Fast), new Option("Ausgewogen · empfohlen", RenderQuality.Balanced), new Option("Hoch · längere Kodierzeit", RenderQuality.High) }, _project.Quality, value => { _project.Quality = (RenderQuality)value; Dirty(); });
-        Check(panel, "Startintro gegen Überspringen sperren", _project.LockIntro, value => { _project.LockIntro = value; Dirty(); });
-        Choice(panel, "Ausgabe", new[] { new Option("ISO-Image (Standard, ohne Laufwerk)", OutputKind.Iso), new Option("Disc-Ordner", OutputKind.Folder), new Option("Auf Rohling brennen", OutputKind.Burn) }, _output.Kind, value => { _output.Kind = (OutputKind)value; _output.Path = Path.Combine(_project.OutputFolder, SafeName(_project.Name) + (_output.Kind == OutputKind.Folder ? "-Disc" : ".iso")); OutputProperties(); });
-        FolderField(panel, "ISO-/Ausgabeordner", false); FolderField(panel, "Disc-/Arbeitsdateien", true);
-        Note(panel, "Menüs, kodierte Disc-Dateien und Jobprotokolle bleiben im sichtbaren Arbeitsordner erhalten.");
-        TextField(panel, _output.Kind == OutputKind.Folder ? "Disc-Ausgabeordner" : "ISO-Dateipfad", _output, nameof(_output.Path), projectChange: false);
-        panel.Children.Add(Btn("Ausgabeziel wählen…", PickOutput));
+        CompactChoice(disc.Right, "Rohling-Kapazität", capacities.Select(x => new Option(x.ToString("0.#", CultureInfo.CurrentCulture) + " GB", x)), _project.CapacityGb, value => { _project.CapacityGb = (double)value; Dirty(); });
+        var video = CompactPair(panel);
+        CompactChoice(video.Left, "Videonorm (DVD)", new[] { new Option("PAL · 25 Bilder/s", true), new Option("NTSC · 29,97 Bilder/s", false) }, _project.Pal, value => { _project.Pal = (bool)value; Dirty(); });
+        CompactChoice(video.Right, "Kodierung", new[] { new Option("Automatisch", EncodingPolicy.Automatic), new Option("Nie neu kodieren", EncodingPolicy.Never), new Option("Immer neu kodieren", EncodingPolicy.Always) }, _project.EncodingPolicy, value => { _project.EncodingPolicy = (EncodingPolicy)value; Dirty(); });
+        var advancedPanel = new StackPanel { Margin = new Thickness(7, 8, 7, 4) }; AddEngineChoices(advancedPanel);
+        CompactChoice(advancedPanel, "Renderqualität", new[] { new Option("Schnell · kürzere Kodierzeit", RenderQuality.Fast), new Option("Ausgewogen · empfohlen", RenderQuality.Balanced), new Option("Hoch · längere Kodierzeit", RenderQuality.High) }, _project.Quality, value => { _project.Quality = (RenderQuality)value; Dirty(); });
+        var advanced = new Expander { Header = "Erweiterte Kodieroptionen", Content = advancedPanel, IsExpanded = _advancedOutputExpanded, Foreground = B("#A9C0D1"), Margin = new Thickness(0, 4, 0, 5) };
+        advanced.Expanded += (_, _) => _advancedOutputExpanded = true; advanced.Collapsed += (_, _) => _advancedOutputExpanded = false; panel.Children.Add(advanced);
+        Check(panel, "Startintro gegen Überspringen sperren", _project.LockIntro, value => { _project.LockIntro = value; Dirty(); }); ((CheckBox)panel.Children[^1]).Margin = new Thickness(0, 3, 0, 6);
+        CompactChoice(panel, "Ausgabe", new[] { new Option("ISO-Image (ohne Laufwerk)", OutputKind.Iso), new Option("Disc-Ordner", OutputKind.Folder), new Option("Auf Rohling brennen", OutputKind.Burn) }, _output.Kind, value => { _output.Kind = (OutputKind)value; _output.Path = Path.Combine(_project.OutputFolder, SafeName(_project.Name) + (_output.Kind == OutputKind.Folder ? "-Disc" : ".iso")); OutputProperties(); });
+        FolderField(panel, "ISO-/Ausgabeordner", false); FolderField(panel, "Disc-/Arbeitsdateien", true); OutputFileField(panel);
         if (_output.Kind == OutputKind.Burn)
         {
-            Choice(panel, "Brenner", _recorders.Select(x => new Option(x, x)), _output.Recorder, value => _output.Recorder = (string)value);
-            Note(panel, _recorders.Length == 0 ? "Kein Brenner gefunden. ISO und Disc-Ordner sind verfügbar." : "Ein beschreibbarer Rohling muss eingelegt sein.");
+            CompactChoice(panel, "Brenner", _recorders.Select(x => new Option(x, x)), _output.Recorder, value => _output.Recorder = (string)value);
+            Note(panel, _recorders.Length == 0 ? "Kein Brenner gefunden. ISO und Disc-Ordner bleiben verfügbar." : "Bitte einen leeren, beschreibbaren Rohling einlegen.");
         }
     }
 
@@ -530,11 +539,15 @@ public sealed partial class MainWindow : Window
 
     private async Task DetectHardware()
     {
-        _hardware.Text = "Encoder und Laufwerke werden geprüft…";
+        _hardware.Text = "Hardware wird geprüft…";
         try { await _service.DetectHardwareAsync(); _recorders = await _service.GetRecordersAsync(); if (_output.Recorder.Length == 0) _output.Recorder = _recorders.FirstOrDefault() ?? ""; UpdateHardwareText(); OutputProperties(); await RefreshBurners(); }
-        catch (Exception ex) { _hardware.Text = "Werkzeuge noch nicht bereit: " + ex.Message; }
+        catch (Exception ex) { _hardware.Text = "Hardwareprüfung derzeit nicht verfügbar. ISO-Ausgabe bleibt möglich."; AppendOutputLog("Hardwareprüfung: " + ex.Message); }
     }
-    private void UpdateHardwareText() => _hardware.Text = _service.Capabilities.Summary + "\nErwarteter Video-Encoder: " + Compatibility.ChooseEncoder(_project.Format, _project.RenderEngine, _service.Capabilities) + " · Brenner: " + _recorders.Length + (_project.Format == DiscFormat.Dvd ? "\nDVD: MPEG-2 über Intel/CPU; NVENC unterstützt MPEG-2 nicht." : "");
+    private void UpdateHardwareText()
+    {
+        _hardware.Text = "Hardware bereit · " + _recorders.Length + (_recorders.Length == 1 ? " Brenner erkannt" : " Brenner erkannt");
+        AppendHardwareDiagnostic(_service.Capabilities.Summary + "\nVorgesehener Encoder: " + Compatibility.ChooseEncoder(_project.Format, _project.RenderEngine, _service.Capabilities));
+    }
 
     private async Task Export()
     {
@@ -574,7 +587,7 @@ public sealed partial class MainWindow : Window
             if (MessageBox.Show(this, "Die vorhandene Ausgabedatei ersetzen?\n" + _output.Path, "Datei vorhanden", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             _output.Overwrite = true;
         }
-        _busy = true; _projectToolbar.IsEnabled = false; _export.IsEnabled = false; _cancel.IsEnabled = true; _job = new CancellationTokenSource(); _progress.Value = 0; _boundedOutputLog.Clear(); _actualEncoderByFilm.Clear(); _log.Clear();
+        _busy = true; _projectToolbar.IsEnabled = false; _export.IsEnabled = false; _cancel.IsEnabled = true; _job = new CancellationTokenSource(); _progress.Value = 0; _totalStatus.Text = "Gesamtfortschritt · 0 %"; _boundedOutputLog.Clear(); ResetEncodingStatus(); _log.Clear();
         ApplyStageProgress(new JobProgress(0, "Analyse / Kodierung wird vorbereitet"));
         if (_project.EncodingPolicy == EncodingPolicy.Automatic) _boundedOutputLog.Append("Automatik: Kurzanalyse zuerst. Offensichtliche SDR-Umwandlungen ohne Vollscan; nur Übernahmekandidaten und HDR werden vollständig geprüft. Passende Streams werden übernommen, übrige kompatibel umgewandelt.");
         // Disable editing for the duration: the renderer and authoring backend use one coherent project snapshot.
@@ -584,7 +597,7 @@ public sealed partial class MainWindow : Window
         {
             using var progress = OutputProgress();
             await _service.ExportAsync(_project, _output, folder => MenuRenderer.RenderAsync(_project, folder), progress, _job.Token);
-            progress.Flush(); _progress.Value = 100; EndStageProgress("Phase abgeschlossen · 100 %", true); _status.Text = "Fertig: " + _output.Path; _boundedOutputLog.Append("Ausgabe erfolgreich erstellt: " + _output.Path); _log.Text = _boundedOutputLog.ToString(); await LoadArchive();
+            progress.Flush(); _progress.Value = 100; _totalStatus.Text = "Gesamtfortschritt · 100 %"; EndStageProgress("Phase abgeschlossen · 100 %", true); _status.Text = "Ausgabe erfolgreich erstellt."; _boundedOutputLog.Append("Ausgabe erfolgreich erstellt: " + _output.Path); _log.Text = _boundedOutputLog.ToString(); await LoadArchive();
             MessageBox.Show(this, "Die Disc-Ausgabe wurde erfolgreich erstellt.\n" + _output.Path, "FilmDisk", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (OperationCanceledException) { EndStageProgress("Phase abgebrochen."); _status.Text = "Export abgebrochen."; _boundedOutputLog.Append("Vom Benutzer abgebrochen."); _log.Text = _boundedOutputLog.ToString(); }

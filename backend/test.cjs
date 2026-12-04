@@ -16,3 +16,10 @@ const weights=durationWeights([{Info:{DurationSeconds:900}},{Info:{DurationSecon
 const {encoderArgs}=require('./encode.cjs');
 assert.ok(encoderArgs('BluRay','Automatic',{IntelH264:true},12000,24).includes('h264_qsv'));
 console.log('PASS Zeitfortschritt, Restzeit, monotone Werte, Laufzeitgewichtung, Auto-QSV-Fallback');
+const {inspectSector}=require('./dvd-navigation.cjs');
+const navSector=Buffer.alloc(2048),signature=Buffer.from([0,0,1,0xbf,3,0xd4,0]);signature.copy(navSector,38);
+const hli=38+7+96;navSector[hli+14]=0x11;navSector[hli+17]=2;
+assert.throws(()=>inspectSector(navSector),/Trefferfläche|Navigationsbefehl/);
+for(let i=0;i<2;i++){const offset=hli+46+18*i;navSector[offset+2]=100;navSector[offset+5]=50;navSector[offset+10]=0x30;}
+assert.equal(inspectSector(navSector),2);
+console.log('PASS leere DVD-Buttons werden zurückgewiesen, gültige Navigationspakete akzeptiert');

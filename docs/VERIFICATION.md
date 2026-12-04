@@ -1,5 +1,11 @@
 # Prüfstand – 04.12.2026
 
+## Version 0.2.1 – kompakte Ausgabe
+
+Release-Build und WPF-STA-Verifikation erfolgreich. Lange technische FFmpeg-Befehle bleiben ausschließlich im optionalen Protokoll und verändern weder Encodertext noch Phasen-/Fußstatus. Die normale Anzeige enthält nur eine kurze aktuelle Aufgabe und echte Prozentwerte. Das Detailprotokoll ist standardmäßig geschlossen. Oberflächenwahl liegt im separaten Zahnrad-Dialog und wird mit einem Test-Persistenzdelegaten für alle drei Themes geprüft.
+
+Format/Kapazität sowie Videonorm/Kodierung stehen in zwei Spalten, Pfad und Auswahlknopf jeweils in einer Zeile; erweiterte Kodieroptionen sind eingeklappt. Eine Layoutprüfung bestätigt, dass die normale ISO-Ausgabe bei einem 1250×800-Fenster keine vertikale Bildlaufstrecke benötigt. Neutrale Screenshots wurden visuell geprüft: `docs/screenshots/output-0.2.1.png`, `docs/screenshots/settings-0.2.1.png`.
+
 ## Version 0.2 – FilmDisk
 
 Release-Build und Publish ohne Warnungen/Fehler. Core-Regeln, WPF-STA-Verifikation, FFmpeg-Prozessfortschritt einschließlich getrennter Datenpakete/N/A, native PAL-/NTSC-Menügrafiken und DVD-Highlight-Regression sind ausgeführt. Der separate Phasenbalken zeigt echte Werte oder ausdrücklich unbestimmte Aktivität; Tests prüfen auch Abbruch und verspätete Meldungen. Drei gebürstete Oberflächen sind gerendert und visuell geprüft; ihre Wahl verändert keine Pixel der Disc-Gestaltung.

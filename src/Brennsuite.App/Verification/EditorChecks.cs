@@ -19,9 +19,9 @@ internal static class EditorChecks
         using (var stageReports = (ThrottledJobProgress)typeof(MainWindow).GetMethod("OutputProgress", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(stageWindow, [])!)
         {
             stageReports.Report(new JobProgress(18, "Film analysieren · 00:01 / 00:04") { StagePercent = 25.5 }); stageReports.Flush();
-            assert(!stageBar.IsIndeterminate && stageBar.Value == 25.5 && (stageText.Text.Contains("25,5") || stageText.Text.Contains("25.5")) && stageText.Text.Contains("00:01 / 00:04"), "Eigener Phasenbalken übernimmt echte StagePercent und Positionsmeldung aus dem gedrosselten Reporter");
+            assert(!stageBar.IsIndeterminate && stageBar.Value == 25.5 && (stageText.Text.Contains("25,5") || stageText.Text.Contains("25.5")) && !stageText.Text.Contains("00:01 / 00:04") && ((TextBox)WindowField("_log")).Text.Contains("00:01 / 00:04"), "Phasenbalken übernimmt echte StagePercent; technische Positionszahlen bleiben ausschließlich im optionalen Protokoll");
             stageReports.Report(new JobProgress(20, "Kodierer vorbereiten")); stageReports.Flush();
-            assert(stageBar.IsIndeterminate && stageText.Text.Contains("noch nicht verfügbar"), "Unbekannter Phasenfortschritt zeigt Aktivität ohne erfundene Prozentzahl");
+            assert(stageBar.IsIndeterminate && stageText.Text.Contains("aktiv"), "Unbekannter Phasenfortschritt zeigt Aktivität ohne erfundene Prozentzahl");
             stageReports.Report(new JobProgress(100, "Fertig")); stageReports.Flush();
             assert(!stageBar.IsIndeterminate && stageBar.Value == 100, "Abgeschlossener Export beendet die Phasenanimation");
         }
@@ -38,6 +38,7 @@ internal static class EditorChecks
         }
         SetWindowField("_busy", false); WindowCall("ResetProject");
         assert(!stageBar.IsIndeterminate && stageText.Text == "Keine aktive Phase.", "Projektreset setzt die Phasenanzeige auf ihren Ruhezustand");
+        OutputChecks.Run(assert);
         var a = new MenuElement { X = 0, Y = 40, Width = 100, Height = 50 };
         var b = new MenuElement { X = 250, Y = 100, Width = 200, Height = 120 };
         var c = new MenuElement { X = 800, Y = 300, Width = 150, Height = 80 };
