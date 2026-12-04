@@ -1,5 +1,11 @@
 # Prüfstand – 04.12.2026
 
+## Version 0.2.2 – Rohling einlegen
+
+Core- und WPF-STA-Prüfungen bestanden: sicher leeres Laufwerk → gezielter Auswurf → Einlegedialog → erneute Prüfung desselben Brenners; nicht bereites Laufwerk ohne Auswurf, beschriebenes/zu kleines Medium, abgezogenes Gerät und Abbruch vor dem Schreibzugriff. Wenn automatischer Auswurf fehlschlägt, bleibt manuelles Einlegen möglich. Der Dialog bietet Schublade öffnen, Erneut prüfen und Abbrechen und ist in beide Brennwege eingebunden.
+
+Der neu gebaute IMAPI-Helper hat das reale leere Laufwerk erkannt und dessen Schublade erfolgreich geöffnet. Kein Brenn- oder Löschvorgang wurde dabei gestartet. Die anschließende Fortsetzung nach Einlegen ist mit simulierten Medienzuständen geprüft; ein vollständiger physischer Brennlauf dieser Version bleibt ungetestet.
+
 ## Version 0.2.1 – kompakte Ausgabe
 
 Release-Build und WPF-STA-Verifikation erfolgreich. Lange technische FFmpeg-Befehle bleiben ausschließlich im optionalen Protokoll und verändern weder Encodertext noch Phasen-/Fußstatus. Die normale Anzeige enthält nur eine kurze aktuelle Aufgabe und echte Prozentwerte. Das Detailprotokoll ist standardmäßig geschlossen. Oberflächenwahl liegt im separaten Zahnrad-Dialog und wird mit einem Test-Persistenzdelegaten für alle drei Themes geprüft.

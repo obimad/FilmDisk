@@ -48,7 +48,7 @@ public sealed class SuiteService
         }
         catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception) { return []; }
     }
-    public async Task ExportAsync(DiscProject p,OutputRequest request,Func<string,Task> renderMenus,IProgress<JobProgress> progress,CancellationToken cancellationToken = default)
+    public async Task ExportAsync(DiscProject p,OutputRequest request,Func<string,Task> renderMenus,IProgress<JobProgress> progress,CancellationToken cancellationToken = default,Func<BurnMediaPrompt,CancellationToken,Task<bool>>? requestMedia=null)
     {
         var errors = ProjectValidator.Validate(p);
         errors.AddRange(ProjectValidator.ValidateOutput(request,request.Kind == OutputKind.Burn ? await GetRecordersAsync(cancellationToken) : []));
@@ -119,7 +119,7 @@ public sealed class SuiteService
             if (request.Kind == OutputKind.Burn)
             {
                 // This path is entered only after the user explicitly selects Burn and starts the job in the app.
-                await new NativeBurnerService().BurnIsoAsync(finalPath,request.Recorder,new Progress<JobProgress>(s=>progress.Report(new(90+s.Percent*.10,s.Message))),cancellationToken);
+                await new NativeBurnerService().BurnIsoAsync(finalPath,request.Recorder,new Progress<JobProgress>(s=>progress.Report(new(90+s.Percent*.10,s.Message))),cancellationToken,requestMedia:requestMedia);
             }
             try
             {

@@ -166,6 +166,8 @@ public sealed partial class MainWindow
         if (text.Contains("disc-struktur") || text.Contains("navigation")) return "Disc-Struktur wird vorbereitet.";
         if (text.Contains("gebrannt") || text.Contains("brennvorgang abgeschlossen")) return "Disc wurde gebrannt.";
         if (text.Contains("gebrannte daten") || text.Contains("disc überprüfen")) return "Disc wird überprüft.";
+        if (text.Contains("warte auf") && text.Contains("rohling")) return "Warte auf einen passenden Rohling.";
+        if (text.Contains("rohling prüfen")) return "Rohling wird geprüft.";
         if (text.Contains("rohling") || text.Contains("brenner") || text.Contains("disc schreiben") || text.Contains("disc abschließen")) return "Disc wird gebrannt.";
         if (text.Contains("analyse") || text.Contains("prüf") || text.Contains("bitstream") || text.Contains("gop")) return media == null ? "Medien werden analysiert." : role + " wird analysiert.";
         if (text.Contains("audio") || text.Contains("ton")) return "Ton wird vorbereitet.";

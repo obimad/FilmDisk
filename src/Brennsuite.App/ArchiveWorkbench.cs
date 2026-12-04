@@ -86,7 +86,9 @@ public sealed partial class MainWindow
         if (selected == null) Note(panel, "Kein Windows-Brenner gefunden. ISO-Dateien und Disc-Ordner lassen sich weiterhin archivieren und in ISO umwandeln.");
         else
         {
-            Note(panel, $"Medium: {selected.MediaName} · {(selected.IsBlank ? "leer" : "nicht leer / kein beschreibbares Medium")} · frei {selected.FreeBytes / 1e9:0.00} GB");
+            if(!selected.MediaStateKnown)Note(panel,"Das Laufwerk ist noch nicht bereit. Beim Brennstart wird es erneut geprüft.");
+            else if(!selected.MediaPresent)Note(panel,"Kein Rohling eingelegt. Beim Brennstart öffnet sich die Schublade zum Einlegen.");
+            else Note(panel, $"Medium: {selected.MediaName} · {(selected.IsBlank ? "leer" : "nicht leer / kein beschreibbares Medium")} · frei {selected.FreeBytes / 1e9:0.00} GB");
             Choice(panel, "Geschwindigkeit", new[] { new Option("Automatisch (Laufwerksvorgabe)", 0) }.Concat(selected.Speeds.Distinct().OrderBy(speed => speed).Select(speed => new Option($"{speed * 2048d / 1e6:0.0} MB/s", speed))), _archiveSpeed, value => _archiveSpeed = (int)value);
         }
         Check(panel, "Gebrannte Daten anschließend überprüfen", _archiveVerify, value => _archiveVerify = value);
@@ -148,7 +150,7 @@ public sealed partial class MainWindow
         var burner = _burners.FirstOrDefault(item => item.Id == _archiveRecorderId); if (burner == null) return;
         if (MessageBox.Show(this, $"ISO jetzt auf den eingelegten Rohling schreiben?\n\n{artifact.Name}\n{artifact.Path}\n\nBrenner: {burner.DisplayName}\nÜberprüfung: {(_archiveVerify ? "Ja" : "Nein")}\n\nDie Filme werden dabei nicht neu gerendert.", "Brennvorgang ausdrücklich starten", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         var verify = _archiveVerify; var speed = _archiveSpeed;
-        await RunArchiveJob("Vorhandenes ISO brennen", async (progress, token) => { await _nativeBurner.BurnIsoAsync(artifact.Path, burner.Id, progress, token, verify, speed); });
+        await RunArchiveJob("Vorhandenes ISO brennen", async (progress, token) => { await _nativeBurner.BurnIsoAsync(artifact.Path, burner.Id, progress, token, verify, speed,RequestBurnMediaAsync); });
     }
 
     private async Task RunArchiveJob(string title, Func<IProgress<JobProgress>, CancellationToken, Task> work)

@@ -4,7 +4,7 @@ Native deutschsprachige Windows-Anwendung für eigene Filmprojekte, gestaltbare 
 
 ## Starten
 
-Die Desktop-Verknüpfung **FilmDisk** oder `Start-FilmDisk.cmd` starten. Die aktuelle Distribution liegt getrennt unter `artifacts/releases/FilmDisk-0.2.1`; dieses Verzeichnis zusammenlassen. Dort liegen Programm, lokale Authoring-Engine und Werkzeuge. Für diesen Rechner wird die vorhandene .NET-8-Desktoplaufzeit verwendet; Administratorrechte sind nicht nötig. Ältere Projekte mit der Endung `.brennsuite.json` bleiben lesbar.
+Die Desktop-Verknüpfung **FilmDisk** oder `Start-FilmDisk.cmd` starten. Die aktuelle Distribution liegt getrennt unter `artifacts/releases/FilmDisk-0.2.2`; dieses Verzeichnis zusammenlassen. Dort liegen Programm, lokale Authoring-Engine und Werkzeuge. Für diesen Rechner wird die vorhandene .NET-8-Desktoplaufzeit verwendet; Administratorrechte sind nicht nötig. Ältere Projekte mit der Endung `.brennsuite.json` bleiben lesbar.
 
 ## Dein erster Filmabend
 
@@ -17,6 +17,8 @@ Die Desktop-Verknüpfung **FilmDisk** oder `Start-FilmDisk.cmd` starten. Die akt
 Vor dem Export zeigt die Software fehlende Dateien und ungültige Verknüpfungen. Beim Löschen einer Menüseite oder eines Films müssen betroffene Buttonziele neu zugeordnet werden. Projekte werden als `.brennsuite.json` gespeichert; Originalmedien bleiben an ihrem Speicherort. Für einen anderen Rechner müssen diese ebenfalls mitgenommen und gegebenenfalls neu zugeordnet werden.
 
 Das Zahnrad **Einstellungen** oben rechts neben „Speichern unter…“ öffnet die globale Oberflächenwahl: gebürstetes Nachtblau, Silber oder Schwarz. Sie gilt sofort und wird unabhängig vom Projekt gespeichert.
+
+Ist beim bestätigten Brennstart kein Rohling eingelegt, öffnet FilmDisk die Schublade. Im Dialog einen leeren Rohling einlegen, die Schublade schließen und **„Erneut prüfen“** wählen. Derselbe Auftrag läuft nach erfolgreicher Prüfung weiter. **„Abbrechen“** beendet die Vorbereitung, ohne etwas zu schreiben. Noch nicht bereite Laufwerke, beschriebene Medien und zu kleine Rohlinge führen ebenfalls zur erneuten Prüfung. ISO-Ausgaben bleiben unabhängig davon ohne angeschlossenen Brenner möglich.
 
 ## Auf diesem Rechner
 

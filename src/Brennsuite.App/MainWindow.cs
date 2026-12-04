@@ -596,7 +596,7 @@ public sealed partial class MainWindow : Window
         try
         {
             using var progress = OutputProgress();
-            await _service.ExportAsync(_project, _output, folder => MenuRenderer.RenderAsync(_project, folder), progress, _job.Token);
+            await _service.ExportAsync(_project, _output, folder => MenuRenderer.RenderAsync(_project, folder), progress, _job.Token,RequestBurnMediaAsync);
             progress.Flush(); _progress.Value = 100; _totalStatus.Text = "Gesamtfortschritt · 100 %"; EndStageProgress("Phase abgeschlossen · 100 %", true); _status.Text = "Ausgabe erfolgreich erstellt."; _boundedOutputLog.Append("Ausgabe erfolgreich erstellt: " + _output.Path); _log.Text = _boundedOutputLog.ToString(); await LoadArchive();
             MessageBox.Show(this, "Die Disc-Ausgabe wurde erfolgreich erstellt.\n" + _output.Path, "FilmDisk", MessageBoxButton.OK, MessageBoxImage.Information);
         }

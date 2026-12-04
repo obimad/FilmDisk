@@ -16,6 +16,7 @@
 #include <ocidl.h>
 #include <shlwapi.h>
 #include <imapi2.h>
+#include <imapi2error.h>
 #include <stdio.h>
 #include <string>
 #include <vector>
@@ -253,15 +254,17 @@ static int cmdList() {
       std::string letters; for (auto &p : paths) { if (!letters.empty()) letters += ","; letters += p; }
       VARIANT pr = rec.get(L"SupportedProfiles");
       auto profiles = safeArrayStrings(pr); VariantClear(&pr);
-      long media = -1; long long freeB = 0, totalB = 0; bool blank = false, supported = false, present = false;
+      long media = -1; long long freeB = 0, totalB = 0; bool blank = false, supported = false, present = false, stateKnown = false;
       std::vector<std::string> speeds; long curSpeed = 0;
       try {
         Disp fmt = Disp::create(L"IMAPI2.MsftDiscFormat2Data");
         fmt.putRef(L"Recorder", vDisp(rec.p));
+        try { media = (long)fmt.getInt(L"CurrentPhysicalMediaType"); present = media > 0; stateKnown = present; }
+        catch (ComError &e) { if (e.hr == E_IMAPI_RECORDER_MEDIA_NO_MEDIA) stateKnown = true; }
         VARIANT sup = fmt.call(L"IsCurrentMediaSupported", {vDisp(rec.p)});
         supported = sup.vt == VT_BOOL && sup.boolVal != VARIANT_FALSE; VariantClear(&sup);
         if (supported) {
-          present = true;
+          present = true; stateKnown = true;
           media = (long)fmt.getInt(L"CurrentPhysicalMediaType");
           blank = fmt.getBool(L"MediaHeuristicallyBlank");
           freeB = fmt.getInt(L"FreeSectorsOnMedia") * 2048LL;
@@ -272,12 +275,13 @@ static int cmdList() {
           } catch (ComError &) {}
           try { curSpeed = (long)fmt.getInt(L"CurrentWriteSpeed"); } catch (ComError &) {}
         }
-      } catch (ComError &) {}
-      std::string mname = present ? mediaName(media) : "No writable disc";
+      } catch (ComError &e) { if (e.hr == E_IMAPI_RECORDER_MEDIA_NO_MEDIA) { present = false; stateKnown = true; } }
+      std::string mname = present ? mediaName(media) : stateKnown ? "No disc" : "Drive not ready";
       if (present && !blank) mname += " (not blank)";
       item = "{\"index\":" + std::to_string(i) + ",\"id\":" + jstr(ids[i].c_str()) + ",\"name\":" + jstr(trim(name)) +
              ",\"letter\":" + jstr(letters) + ",\"media\":" + std::to_string(media) + ",\"mediaName\":" + jstr(mname) +
              ",\"mediaPresent\":" + (present ? "true" : "false") + ",\"blank\":" + (blank ? "true" : "false") +
+             ",\"mediaSupported\":" + (supported ? "true" : "false") + ",\"mediaStateKnown\":" + (stateKnown ? "true" : "false") +
              ",\"rewritable\":" + (present && rewritable(media) ? "true" : "false") +
              ",\"free\":" + std::to_string(freeB) + ",\"total\":" + std::to_string(totalB) + ",\"profiles\":[";
       for (size_t k = 0; k < profiles.size(); k++) item += (k ? "," : "") + profiles[k];
@@ -285,7 +289,7 @@ static int cmdList() {
       for (size_t k = 0; k < speeds.size(); k++) item += (k ? "," : "") + speeds[k];
       item += "],\"currentSpeed\":" + std::to_string(curSpeed) + "}";
     } catch (ComError &e) {
-      item = "{\"index\":" + std::to_string(i) + ",\"id\":" + jstr(ids[i].c_str()) + ",\"name\":\"Disc burner\",\"letter\":\"\",\"media\":-1,\"mediaName\":" + jstr(e.msg) + ",\"mediaPresent\":false,\"blank\":false,\"rewritable\":false,\"free\":0,\"total\":0,\"profiles\":[],\"speeds\":[],\"currentSpeed\":0}";
+      item = "{\"index\":" + std::to_string(i) + ",\"id\":" + jstr(ids[i].c_str()) + ",\"name\":\"Disc burner\",\"letter\":\"\",\"media\":-1,\"mediaName\":" + jstr(e.msg) + ",\"mediaPresent\":false,\"mediaSupported\":false,\"mediaStateKnown\":false,\"blank\":false,\"rewritable\":false,\"free\":0,\"total\":0,\"profiles\":[],\"speeds\":[],\"currentSpeed\":0}";
     }
     out += (i ? "," : "") + item;
   }
@@ -516,8 +520,9 @@ int wmain(int argc, wchar_t **argv) {
   if (FAILED(hr)) { emit("{\"type\":\"error\",\"message\":\"COM could not be initialised.\"}"); return 2; }
   int rc = 0;
   try {
-    if (argc < 2) fail(E_INVALIDARG, "", "usage: dfburn list | burn <iso> <burner> | erase <burner>");
+    if (argc < 2) fail(E_INVALIDARG, "", "usage: dfburn list | eject <burner> | burn <iso> <burner> | erase <burner>");
     if (!wcscmp(argv[1], L"list")) rc = cmdList();
+    else if (!wcscmp(argv[1], L"eject")) { if (argc < 3) fail(E_INVALIDARG, "", "usage: dfburn eject <burner>"); Disp rec = openRecorder(argv[2]); rec.call(L"EjectMedia"); emit("{\"type\":\"done\",\"action\":\"eject\"}"); }
     else if (!wcscmp(argv[1], L"burn")) rc = cmdBurn(argc, argv);
     else if (!wcscmp(argv[1], L"erase")) rc = cmdErase(argc, argv);
     else fail(E_INVALIDARG, "", "unknown command");

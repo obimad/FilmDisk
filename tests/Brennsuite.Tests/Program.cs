@@ -6,6 +6,8 @@ var core = Assembly.Load("Brennsuite.Core");
 Check("Projektmodell vorhanden", core.GetType("Brennsuite.Core.DiscProject") != null);
 Check("ISO-Ausgabe separat vorhanden", core.GetType("Brennsuite.Core.ProjectValidator") != null);
 Check("Konservative Streamcopy-Prüfung vorhanden", core.GetType("Brennsuite.Core.Compatibility") != null);
+Check("Brennstart besitzt einen vorbereitenden Rohlingdialog statt sofortigem Abbruch",core.GetType("Brennsuite.Core.BurnMediaPreparation")!=null);
+await BurnMediaChecks.Run(Check);
 var fastDvdInput=new MediaInfo{Codec="h264",Width=1920,Height=1080,Fps=25,PixelFormat="yuv420p",BitRate=22_000_000,ColorTransfer="bt709"};
 var probePolicy=core.GetType("Brennsuite.Core.AnalysisPolicy");
 Check("Vollprüfung wird für ohnehin umzukodierende SDR-Dateien geplant übersprungen",probePolicy!=null && (bool)probePolicy.GetMethod("NeedsFullScan")!.Invoke(null,[fastDvdInput,DiscFormat.Dvd,EncodingPolicy.Automatic,true])! == false);

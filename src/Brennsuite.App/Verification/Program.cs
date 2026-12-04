@@ -116,6 +116,9 @@ internal static class Program
                 var artifact = await new ExistingDiscService().InspectAsync(fakeIso);
                 var archiveItems = (System.Collections.ObjectModel.ObservableCollection<DiscArtifactInfo>)Field(window, "_archiveItems"); archiveItems.Add(artifact);
                 var archiveList = (ListBox)Field(window, "_archiveList"); archiveList.SelectedItem = artifact;
+                var mediaDialog=(Window)typeof(MainWindow).GetMethod("CreateBurnMediaDialog",BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(window,[new BurnMediaPrompt(new BurnerInfo{Name="Prüfbrenner",Drive="TEST:",Id="verification-only"},"Leeren Rohling einlegen und Schublade schließen.",true),CancellationToken.None])!;
+                var mediaButtons=Controls((DependencyObject)mediaDialog.Content).OfType<Button>().ToArray();
+                Assert(mediaDialog.Title=="Rohling einlegen"&&mediaButtons.Any(b=>Equals(b.Content,"Erneut prüfen")&&b.IsDefault)&&mediaButtons.Any(b=>Equals(b.Content,"Abbrechen")&&b.IsCancel)&&mediaButtons.Any(b=>Equals(b.Content,"Schublade öffnen")),"Einlegedialog bietet Schublade öffnen, erneute Prüfung und Abbruch ohne Hardwarezugriff");mediaDialog.Close();
                 Assert(!((Button)Field(window, "_archiveBurn")).IsEnabled, "Archiv-Brennen bleibt ohne ausgewählten Brenner gesperrt");
                 typeof(MainWindow).GetField("_burners", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(window, new List<BurnerInfo> { new() { Id = "verification-only", Name = "Prüfgerät – kein Hardwarezugriff", Drive = "TEST:", IsBlank = true } });
                 typeof(MainWindow).GetField("_archiveRecorderId", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(window, "verification-only"); Invoke(window, "ArchiveProperties");

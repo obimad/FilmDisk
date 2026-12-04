@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.2.2
+
+- Ein bestätigter Brennauftrag öffnet bei leerem Laufwerk die Schublade und wartet im Einlegedialog auf einen Rohling.
+- Erneute Medienprüfung führt denselben Auftrag fort; Abbruch bleibt vor jedem Schreibzugriff möglich. Beschriebene und zu kleine Datenträger werden nicht beschrieben oder gelöscht.
+- Noch nicht bereite Laufwerke werden von sicher leeren Laufwerken unterschieden. Schublade kann bei Bedarf auch im Dialog geöffnet werden.
+- Gilt für vorhandene ISO-Abbilder und den direkten Export auf Rohling.
+
 ## 0.2.1
 
 - Oberflächenwahl im Zahnrad-Dialog neben „Speichern unter…“.
