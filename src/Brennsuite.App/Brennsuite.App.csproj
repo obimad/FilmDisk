@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Brennsuite</AssemblyName>
+    <Version>0.2.0</Version>
+    <Product>FilmDisk</Product>
+    <Authors>Digital Audit</Authors>
+    <ApplicationIcon>Assets/Brennsuite.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Brennsuite.Core/Brennsuite.Core.csproj" /></ItemGroup>
+  <ItemGroup><Compile Remove="Verification/**/*.cs" /></ItemGroup>
+  <ItemGroup><Resource Include="Assets/Brennsuite.png" /><Resource Include="Assets/Brennsuite.ico" /></ItemGroup>
+</Project>

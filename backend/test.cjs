@@ -1,0 +1,18 @@
+const assert = require('node:assert/strict');
+const { buildPlan, snapChapters, patchDvdIfo, patchBlurayPlaylist } = require('./plans.cjs');
+const p={Media:[{Id:'movie',Role:'MainFilm',Chapters:[{Seconds:0},{Seconds:12}]}],Menus:[{Id:'main',Elements:[{Id:'b',Kind:'Button',Action:'OpenMenu',TargetId:'bonus',X:50,Y:50,Width:400,Height:90}]},{Id:'bonus',Elements:[{Id:'c',Kind:'Button',Action:'Chapter',TargetId:'movie',ChapterSeconds:12,X:50,Y:50,Width:400,Height:90}]}]};
+const plan=buildPlan(p);assert.equal(plan.pages[0].buttons[0].action.pageIndex,1);assert.equal(plan.pages[1].buttons[0].action.title,1);assert.equal(plan.pages[1].buttons[0].action.chapter,1);
+assert.throws(()=>buildPlan({...p,Menus:[{Id:'x',Elements:[{Kind:'Button',Action:'PlayFilm',TargetId:'missing'}]}]}),/Ziel/);
+const copied={Media:[{Id:'movie',Info:{Fps:24,KeyframeSeconds:[0,1,2]},Chapters:[{Seconds:1.75}]}],Menus:[{Elements:[{Kind:'Button',Action:'Chapter',TargetId:'movie',ChapterSeconds:1.75}]}]};const changes=[];snapChapters(copied,{movie:{CopyVideo:true}},x=>changes.push(x));assert.equal(copied.Media[0].Chapters[0].Seconds,1);assert.equal(copied.Menus[0].Elements[0].ChapterSeconds,1);assert.equal(changes.length,2);
+const ifo=Buffer.alloc(4096);ifo.write('DVDVIDEO-VTS');ifo.writeUInt32BE(1,0xcc);ifo.writeUInt16BE(1,2048);ifo.writeUInt32BE(16,2048+12);patchDvdIfo(ifo);assert.equal(ifo.readUInt32BE(2048+16+8),0x01ffffff);
+const mpls=Buffer.alloc(300);mpls.write('MPLS0200');mpls.writeUInt32BE(100,8);mpls.writeUInt16BE(1,106);mpls.writeUInt16BE(64,110);patchBlurayPlaylist(mpls);assert.equal(mpls.readBigUInt64BE(48),0xfffffc0000000000n);assert.equal(mpls.readBigUInt64BE(132),0xfffffc0000000000n);
+console.log('PASS Menüziele, Kapitel, ungültige Verknüpfungen, DVD-/BD-Intro-Sperren');
+const {createFfmpegProgress,durationWeights}=require('./progress.cjs');
+const progress=[];const parse=createFfmpegProgress(100,(f,s)=>progress.push({f,s}));
+parse('out_time_us=N/A');parse('speed=N/A');parse('progress=continue');assert.equal(progress.pop().f,0);
+['out_time_us=50000000','speed=2.0x','progress=continue','out_time_us=40000000','progress=continue','out_time_us=100000000','progress=end'].forEach(parse);
+assert.equal(progress[0].f,.5);assert.match(progress[0].s,/Rest ca. 00:00:25/);assert.equal(progress[1].f,.5);assert.ok(progress[2].f<1);
+const weights=durationWeights([{Info:{DurationSeconds:900}},{Info:{DurationSeconds:100}}]);assert.equal(weights[0].weight,.9);assert.equal(weights[1].start,.9);
+const {encoderArgs}=require('./encode.cjs');
+assert.ok(encoderArgs('BluRay','Automatic',{IntelH264:true},12000,24).includes('h264_qsv'));
+console.log('PASS Zeitfortschritt, Restzeit, monotone Werte, Laufzeitgewichtung, Auto-QSV-Fallback');

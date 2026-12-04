@@ -1,0 +1,10 @@
+@echo off
+cd /d "%~dp0"
+if exist "%~dp0artifacts\releases\FilmDisk-0.2.0\Brennsuite.exe" (
+  start "" "%~dp0artifacts\releases\FilmDisk-0.2.0\Brennsuite.exe"
+) else if exist "%~dp0src\Brennsuite.App\bin\Release\net8.0-windows\Brennsuite.exe" (
+  start "" "%~dp0src\Brennsuite.App\bin\Release\net8.0-windows\Brennsuite.exe"
+) else (
+  echo FilmDisk zuerst mit dotnet build src/Brennsuite.App -c Release bauen. Siehe README.md.
+  exit /b 1
+)

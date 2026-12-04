@@ -1,0 +1,116 @@
+# Prüfstand – 04.12.2026
+
+## Version 0.2 – FilmDisk
+
+Release-Build und Publish ohne Warnungen/Fehler. Core-Regeln, WPF-STA-Verifikation, FFmpeg-Prozessfortschritt einschließlich getrennter Datenpakete/N/A, native PAL-/NTSC-Menügrafiken und DVD-Highlight-Regression sind ausgeführt. Der separate Phasenbalken zeigt echte Werte oder ausdrücklich unbestimmte Aktivität; Tests prüfen auch Abbruch und verspätete Meldungen. Drei gebürstete Oberflächen sind gerendert und visuell geprüft; ihre Wahl verändert keine Pixel der Disc-Gestaltung.
+
+Analyse-Cache: Treffer, Dateiveränderung, formatunabhängige Wiederverwendung und unabhängige Tonspurabwahlen geprüft. Offensichtliche SDR-Umwandlungen überspringen Vollscans; Copy-Kandidaten/HDR behalten ihre Prüfung. Automatische Encoderwahl einschließlich Intel-Fallback getestet.
+
+Menüeditor: Mehrfachauswahl, Raster/Magneten, beide Verteilungsachsen mit ungleichen Größen/festen Endpunkten, Platzmangel ohne Teiländerungen, Ausrichten und Schrift-/Buttonformatübernahme geprüft. Text-/Grafikdeckkraft bleiben in Normal-/Fokus-/Aktivzuständen getrennt. 100.000 Fortschrittsmeldungen werden vor dem Dispatcher verdichtet.
+
+Archiv: vorhandener DVD-Ordner ohne Encoder als ISO verpackt, unter Windows lesend gemountet; alle elf Disc-Dateien per SHA256 identisch. Native IMAPI-Brennerauflistung funktioniert ohne Nero. Kein neuer Rohling während der Entwicklung beschrieben; physisches Brennen/Verifizieren bleibt ungetestet.
+
+Ein reales Sechs-Button-Bonusmenü reproduzierte einen Fehler, bei dem spumux trotz verworfener Auswahlgrafik Exitcode 0 meldete. Die alte DVD enthielt dadurch leere Trefferbereiche/Befehle. Neue DVD-Highlights sind textfreie Konturen; Fehler und übersprungene Subpictures stoppen den Export. Eine zusätzliche Prüfung liest die fertigen NAV-Pakete und weist leere Buttonbefehle/Trefferbereiche zurück. Der vollständige Durchlauf mit dieser Anordnung besteht jetzt. libVLC-Test: Hauptmenü → Bonus → zurück und Start des richtigen Bonusfilms erfolgreich. Schrift wird direkt auf das DVD-Raster gezeichnet; die gewählte Schrift bleibt erhalten.
+
+Zusätzlich wurde eine korrigierte Ausgabe mit neuem Startintro und wiederverwendeten fertigen Filmstreams erstellt. libVLC startet das Intro als separaten Titel, wechselt nach dessen Ende ins Hauptmenü und besteht anschließend denselben Bonus-/Zurück-/Filmstarttest. Die Prüfung deaktiviert ausdrücklich VLCs standardmäßigen direkten Menüsprung (`--no-dvdnav-menu`), damit der echte First-Play-Pfad untersucht wird. Intro-UOPs sind in IFO/BUP und NAV-Paketen gesetzt; Player können solche Bedienbeschränkungen grundsätzlich ignorieren.
+
+Die folgenden Abschnitte dokumentieren ergänzend die ursprünglichen Formatprüfungen der Version 0.1.
+
+## Gelieferter Stand
+
+Startbare native WPF-Anwendung unter `Brennsuite/Brennsuite.exe`, Startdatei `Start-Brennsuite.cmd`, Quellcode und lokales Authoring-Backend. Die veröffentlichte Anwendung wurde gestartet: Prozess reagiert, Fenstertitel „Mein Filmabend – Brennsuite“. Das komplette Programmverzeichnis enthält Node, FFmpeg/ffprobe, dvdauthor/spumux, tsMuxeR und die JavaScript-Laufzeitpakete. Für die GUI wird die auf diesem Rechner vorhandene .NET-8-Desktoplaufzeit genutzt.
+
+## Windows-Oberfläche
+
+Release-Build und Publish erfolgreich, keine Compilerwarnungen oder -fehler. Ausführbare STA-Prüfung unter `src/Brennsuite.App/Verification`:
+
+- Texteigenschaften schreiben unmittelbar ins Projekt; Dirty-Tracking und Speichern/Laden vorhanden.
+- Mausauswahl, Verschieben und Skalieren sowie Pfeiltasten/Enter in der echten Oberfläche geprüft.
+- Projektwechsel und Bearbeitung während Export/Exportvorbereitung gesperrt.
+- Rückkehr zum aufrufenden Menü und räumliche Navigationsnachbarn entsprechen dem Ausgabeplan.
+- PNG-Ausgabe 1920×1080, transparente Overlays und separate Fokus-/Aktivzustände pro Button mit geprüften Farben/Abmessungen.
+- Fünf Buttonformen, Grafik-/Video-Hintergründe, Schriftgröße, Fett/Kursiv, Textausrichtung und Sicherheitsrand.
+- Vorschau-Schleifen berücksichtigen Start und Menüdauer; Stoppen/Pause/Filmwechsel kontrollieren den Timer.
+
+Screenshot: `docs/screenshots/editor.png`.
+
+## Hardware und Encoder
+
+Referenzumgebung: Windows mit Intel Quick Sync und NVIDIA NVENC. Tatsächliche kurze Probekodierungen erfolgreich für `h264_nvenc`, `hevc_nvenc` Main10, `mpeg2_qsv`, `h264_qsv`, `hevc_qsv`. Die automatische Auswahl bevorzugt NVIDIA für H.264/HEVC und Intel für MPEG-2. CPU-Encoder stehen als eigene Auswahl bereit; Qualitätsstufen verändern deren Parameter ebenfalls.
+
+## DVD-Ausgabe
+
+Vollständiger Durchlauf WPF-Menürenderer → SuiteService → Video-/Audioverarbeitung → dvdauthor/spumux → VIDEO_TS → DVD-gerecht angeordnete ISO9660-/UDF-1.02-ISO erfolgreich. Testprojekt: Hauptfilm, Bonusclip, Startintro, Haupt- und Bonusmenü. Eigenständiger DVD-ISO-Writer benötigt keine Laufwerkserkennung.
+
+Windows konnte das Image mounten; UDF-Dateisystem, AUDIO_TS und VIDEO_TS sichtbar. Mit lokalem libVLC wurden Menübilder, Fokuswechsel, Bonus-Untermenü, Filmwiedergabe und Rückkehr dargestellt. Beispielbilder und Laufdaten unter `artifacts/tests/playback-Dvd`.
+
+DVD-Intro liegt in einem eigenen VTS. Die PGC-UOPs werden in IFO und BUP und die PCI-UOPs in den Intro-NAV-Packs gesetzt. Binäre Offsets sind durch Unitprüfung und unabhängige Codeprüfung abgesichert. Das ist keine Garantie gegen Player, die UOPs ignorieren.
+
+Zusätzlicher ausführbarer Geometrietest: Ein weißes 400×400-Referenzquadrat wird nach DVD-Titel- und bewegtem Menüexport sowie Rückskalierung mit 398×400 Pixeln wiedergegeben. Der zuvor erkannte Anamorphfehler wurde damit reproduziert und behoben. MPEG-2-Headerprüfung fand außerdem eine QSV-Pufferabweichung; das gewählte QSV-Budget ergibt nun genau den DVD-VBV-Wert 112. Videopeak plus alle gewählten Tonspuren wird konservativ auf 9,5 Mbit/s begrenzt.
+
+## Blu-ray-Ausgabe
+
+Vollständiger Durchlauf WPF-Menübilder → AVC/Audio → echte HDMV-Interactive-Graphics-Befehle/Grafiken → BDMV-Playlists/Clipinformationen/Navigation → UDF-2.50-ISO erfolgreich.
+
+Windows-Mount zeigt BDMV und CERTIFICATE. Lokales libVLC stellt Menüs und Zustandsgrafiken dar; Pfeiltasten/Bestätigung öffnen das Bonusmenü, starten den Bonusfilm und führen zurück. Bilder unter `artifacts/tests/playback-BluRay`. HDMV-Logs bestätigen die Abarbeitung von Buttonbefehlen und Playlistwechseln. Die kurzen Testclips führen im Softwareplayer zu sichtbaren Pufferverzögerungen; sie belegen keinen Compiler-Wartepfad.
+
+## UHD-Ausgabe
+
+Vollständiger WPF-/Service-Durchlauf mit HEVC Main10 3840×2160 und interaktiven Menüs bis UDF-2.50-ISO erfolgreich. Windows-Mount zeigt BDMV und CERTIFICATE. Lokales libVLC dekodiert die Test-ISO und stellt Menü, Bonusfilm und Rückkehr dar; Bilder unter `artifacts/tests/playback-Uhd`.
+
+Separater HDR10-Test: 1080p-HDR10-Quelle wurde für UHD auf 3840×2160 mit libx265 umgewandelt. Mastering-Display-Werte und MaxCLL/MaxFALL wurden aus Quelle und Ergebnis mit FFprobe ausgelesen und als rationale Werte verglichen; sie stimmen überein. PQ-Farbtransfer `smpte2084` blieb erhalten. NVENC wird für solche notwendigen HDR-Neukodierungen bewusst nicht verwendet.
+
+## Übernahme ohne Neukodierung
+
+- Echte AVC- und HEVC-Testdateien bestehen vollständige GOP-/Header-/HRD-Prüfung; unbekannte Eigenschaften werden nicht als sichere Copy freigegeben.
+- Blu-ray: Extrahierter Videonutzdatenstrom vor und nach Ausgabe per SHA256 bytegleich. Deutsche AC-3-Spur erhält Copy, englische AAC-Spur wird separat nach AC-3 umgewandelt; beide bleiben im Projekt erhalten.
+- UHD: Ausgabe im Modus „Nie neu kodieren“ erfolgreich; extrahierter HEVC-Videonutzdatenstrom per SHA256 bytegleich.
+- DVD: MPEG-2-Header, Profil, DAR, geschlossene GOPs, VBV und Spitzen geprüft; strikter Copy-Ausgabeweg ebenfalls ausgeführt.
+- Audioentscheidungen prüfen Codec, Abtastrate, Kanäle und Bitrate pro ausgewählter Spur. DVD-AC3 mit 640 kbit/s wird zurückgewiesen, 448 kbit/s ist im passenden Profil zulässig.
+- Kapitel werden bei Copy auf vorherige vorhandene Einsprungpunkte gelegt; Abweichungen werden angezeigt/protokolliert.
+
+Die Prüfregeln sind konservative Implementierungsregeln, keine formale Zertifizierung nach sämtlichen Disc-Spezifikationen.
+
+## ISO ohne Brenner
+
+Regeltest mit leerer Laufwerksliste bestanden. Im ISO-Servicepfad wird die Brennerabfrage nicht aufgerufen. Alle drei Imagearten entstanden über diesen getrennten Pfad und wurden von Windows gemountet. Der physische Brenner war bei den Tests angeschlossen; ein tatsächliches Abziehen wurde nicht vorgenommen. Ein nicht angeschlossenes Laufwerk ist für diesen Codepfad keine Voraussetzung.
+
+## Abbruch und Fehlerfälle
+
+Automatisierter Abbruchtest startet einen Prozess mit eigenem Kindprozess: Abbruch beendet beide. Verwaiste Menüziele, fehlende Dateien, ungültige Kapitel, überlappende Buttons und ungeeignete Copy-Streams blockieren die Ausgabe. Fertige ISOs werden erst nach erfolgreichem Abschluss aus einer `.partial`-Datei umbenannt. Quelldateien dürfen nicht als Ausgabe überschrieben werden.
+
+## Natives physisches Brennen
+
+Die Version 0.2 nutzt das eigene Windows-IMAPI2-Modul. Native Brennerauflistung und identische Auswahleinträge im Export sind geprüft. Vollständige IMAPI-Datenüberprüfung ist im Helper implementiert und erfolgreich kompiliert; ein echter Brenn-/Verifikationslauf wurde nicht ausgeführt. Die Brennanbindung schreibt erst nach Auswahl eines Brenners und bestätigtem Start. Schreibgeschwindigkeit, Rohlingqualität, Layerbreak und physische Leseprüfung bleiben offene Abnahmen.
+
+## MAGIX
+
+MAGIX wurde als fachliche Referenz betrachtet. Keine proprietären Programmteile übernommen, keine MAGIX-Dateien verändert, keine nicht belegte externe Authoring-API behauptet. Die gelieferte Authoring-Strecke funktioniert eigenständig mit lokalen Open-Source-Werkzeugen.
+
+## Verbleibende Grenzen
+
+- Keine Abnahme auf physischen Wohnzimmer-DVD-/Blu-ray-/UHD-Playern. UOP-Einhaltung, BD-R/BD-RE-/BD-XL-Medien und DVD-DL-Layerwechsel sind geräteabhängig und ungetestet.
+- Dolby Vision und HDR10+ sind gesperrt, statt Metadaten still zu verlieren.
+- Kein Nachweis beliebiger Filmdateien, ungewöhnlicher Mehrkanalformate oder sämtlicher Interlace-/Telecine-Varianten. Die Software kann deshalb neu kodieren oder einen konkreten Fehler ausgeben.
+- Software-Vorschau hängt für Videos von Windows-Codecs ab; der FFmpeg-Export ist davon unabhängig.
+- Blu-ray-/UHD-Images sind hier UDF 2.50; es wird keine formale UHD-Normzertifizierung behauptet.
+
+## Reproduktion
+
+`dotnet run --project tests/Brennsuite.Tests -- --cancel`
+
+`dotnet run --project src/Brennsuite.App/Verification`
+
+`node backend/test.cjs`
+
+`node backend/geometry-test.cjs`
+
+Die Integrationsprogramme und Logs liegen unter `tests/Brennsuite.Integration`, `backend/demo.cjs` und `artifacts/tests`. Letztere sind lokale Testartefakte und nicht Bestandteil des Quellcode-Repositories.
+
+## Handlungsnotiz
+
+- Auftrag: Windows-Brennsuite aus dem freigegebenen Entwurf erstellen – belegt durch Quellcode, Build und startbare Distribution.
+- Gewählt: eigene WPF-Oberfläche und geprüfte/adaptierte Open-Source-Authoring-Bausteine; MAGIX bleibt unverändert – belegt.
+- Ausgeführt: Hardwarekodierung, Core-/WPF-Tests, DVD-/BD-/UHD-ISO-Erzeugung, Mount, Softwareplayer-Wiedergabe, Streamcopy- und HDR-Metadatenvergleich – belegt.
+- Nicht getan: physische Discs brennen und Hardwareplayer-Abnahme; kein geeigneter Testrohling wurde benutzt.
+- Offen: diese externen Abnahmen sowie ausdrücklich gesperrte Sonderformate; keine verdeckte Fertigbehauptung für sie.
