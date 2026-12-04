@@ -93,7 +93,8 @@ public sealed partial class MainWindow
     {
         if (latest != null && !IsTechnicalCommand(latest.Message))
         {
-            _progress.Value = Math.Clamp(latest.Percent, 0, 100); _totalStatus.Text = $"Gesamtfortschritt · {_progress.Value:0.#} %";
+            _progress.IsIndeterminate = latest.Indeterminate;
+            _progress.Value = Math.Clamp(latest.Percent, 0, 100); _totalStatus.Text = latest.Indeterminate ? "Vollständige Datenprüfung läuft · kein Prozentwert verfügbar" : $"Gesamtfortschritt · {_progress.Value:0.#} %";
             _status.Text = FriendlyTask(latest.Message); ApplyStageProgress(latest);
         }
         foreach (var item in entries)
@@ -125,6 +126,7 @@ public sealed partial class MainWindow
 
     private void EndStageProgress(string status, bool completed = false)
     {
+        _progress.IsIndeterminate = false;
         _stageProgress.IsIndeterminate = false; _stageProgress.Value = completed ? 100 : 0;
         _stageStatus.Text = status; _stageStatus.ToolTip = status;
     }

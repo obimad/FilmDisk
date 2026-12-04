@@ -57,25 +57,28 @@ static void emit(const std::string &line) {
 }
 
 static std::string hrText(HRESULT hr) {
-  switch ((unsigned)hr) {
-    case 0xC0AA0002: return "The operation was cancelled.";
-    case 0xC0AA0202: return "There is no disc in the drive.";
-    case 0xC0AA0203: return "The disc in the drive is not compatible with this burner, or is not a recordable disc.";
-    case 0xC0AA0204: return "The disc is upside down.";
-    case 0xC0AA0205: return "The drive is still getting ready. Wait a few seconds and try again.";
-    case 0xC0AA0206: return "The disc is not formatted.";
-    case 0xC0AA0207: return "The drive is busy formatting the disc.";
-    case 0xC0AA0210: return "Another program is using the burner. Close other burning software and try again.";
-    case 0xC0AA0400: return "A burn is already in progress on this drive.";
-    case 0xC0AA0402: return "The disc is not blank. Use a blank disc or erase a rewritable disc first.";
-    case 0xC0AA0403: return "This type of disc is not supported for writing.";
-    case 0xC0AA0404: return "The disc is in a state that cannot be written to (it may be finalized or damaged).";
-    case 0xC0AA0405: return "The image could not be read for writing.";
-    case 0xC0AA0406: return "The image is larger than the free space on the disc.";
-    case 0xC0AA0407: return "The disc is not blank. Use a blank disc or erase a rewritable disc first.";
-    case 0xC0AA020D: return "The burner lost the write stream (buffer underrun). Try a slower speed.";
-    case 0xC0AA020F: return "The write failed. The disc may be defective; try another disc or a slower speed.";
-    case 0xC0AA0300: return "The burner is in use by another application.";
+  switch (hr) {
+    case E_IMAPI_REQUEST_CANCELLED: return "Der Vorgang wurde abgebrochen.";
+    case E_IMAPI_BURN_VERIFICATION_FAILED: return "Die gebrannten Daten haben die Pruefung nicht bestanden. Die Disc ist nicht als fehlerfrei bestaetigt.";
+    case E_IMAPI_RECORDER_MEDIA_NO_MEDIA: return "Kein Datentraeger im Brenner.";
+    case E_IMAPI_RECORDER_MEDIA_INCOMPATIBLE: return "Der Datentraeger ist mit diesem Brenner nicht kompatibel.";
+    case E_IMAPI_RECORDER_MEDIA_UPSIDE_DOWN: return "Der Datentraeger ist verkehrt herum eingelegt.";
+    case E_IMAPI_RECORDER_MEDIA_BECOMING_READY: return "Das Laufwerk wird noch bereit. Bitte warten.";
+    case E_IMAPI_RECORDER_MEDIA_FORMAT_IN_PROGRESS: return "Der Datentraeger wird gerade formatiert.";
+    case E_IMAPI_RECORDER_MEDIA_BUSY: return "Das Laufwerk fuehrt noch einen laengeren Vorgang aus.";
+    case E_IMAPI_RECORDER_COMMAND_TIMEOUT: return "Zeitueberschreitung beim Brenner: Ein Laufwerksbefehl wurde nicht rechtzeitig abgeschlossen. Ursache noch ungeklaert; Laufwerk, Verbindung und Medium pruefen. Kein bestaetigter Buffer-underrun-Fehler.";
+    case E_IMAPI_RECORDER_MEDIA_SPEED_MISMATCH: return "Die Geschwindigkeit des Mediums ist mit dem Laufwerk nicht kompatibel.";
+    case E_IMAPI_RECORDER_LOCKED: return "Ein anderes Programm hat den Brenner exklusiv gesperrt.";
+    case E_IMAPI_RECORDER_INVALID_RESPONSE_FROM_DEVICE: return "Das Laufwerk hat eine ungueltige Antwort geliefert.";
+    case E_IMAPI_LOSS_OF_STREAMING: return "Der Brenner erhielt den Datenstrom nicht schnell genug (Buffer underrun). Quelle und Verbindung pruefen; eine niedrigere unterstuetzte Schreibgeschwindigkeit kann helfen.";
+    case E_IMAPI_UNEXPECTED_RESPONSE_FROM_DEVICE: return "Das Laufwerk meldet einen nicht behebbaren Fehler.";
+    case E_IMAPI_DF2DATA_WRITE_IN_PROGRESS: return "Auf diesem Laufwerk laeuft bereits ein Brennvorgang.";
+    case E_IMAPI_DF2DATA_INVALID_MEDIA_STATE: return "Der Datentraeger befindet sich nicht im erforderlichen Zustand.";
+    case E_IMAPI_DF2DATA_STREAM_NOT_SUPPORTED: return "Der Abbild-Stream wird vom Brennmodul nicht unterstuetzt.";
+    case E_IMAPI_DF2DATA_STREAM_TOO_LARGE_FOR_CURRENT_MEDIA: return "Das Abbild ist zu gross fuer den eingelegten Datentraeger.";
+    case E_IMAPI_DF2DATA_MEDIA_NOT_BLANK: return "Der Datentraeger ist bereits beschrieben. Einen leeren Rohling verwenden.";
+    case E_IMAPI_DF2DATA_MEDIA_IS_NOT_SUPPORTED: return "Dieser Datentraegertyp wird fuer das Brennen nicht unterstuetzt.";
+    case E_IMAPI_DF2DATA_RECORDER_NOT_SUPPORTED: return "Der Brenner unterstuetzt die fuer dieses Disc-Format benoetigten Funktionen nicht.";
   }
   wchar_t *msg = nullptr;
   FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, hr, 0, (LPWSTR)&msg, 0, nullptr);
@@ -416,7 +419,7 @@ static int cmdBurn(int argc, wchar_t **argv) {
   VARIANT sup = fmt.call(L"IsCurrentMediaSupported", {vDisp(rec.p)});
   bool supported = sup.vt == VT_BOOL && sup.boolVal != VARIANT_FALSE; VariantClear(&sup);
   if (!supported) {
-    fail(0xC0AA0202, "", "There is no writable disc in the drive. Insert a blank DVD-R/DVD+R (or BD-R for Blu-ray) and try again.");
+    fail(E_IMAPI_DF2DATA_MEDIA_IS_NOT_SUPPORTED, "", "There is no writable disc in the drive. Insert a blank DVD-R/DVD+R (or BD-R for Blu-ray) and try again.");
   }
   if (hasFlag(argc, argv, L"--verify")) {
     IBurnVerification *verification = nullptr;
@@ -433,12 +436,12 @@ static int cmdBurn(int argc, wchar_t **argv) {
   sprintf(b, "{\"type\":\"media\",\"media\":%ld,\"mediaName\":\"%s\",\"blank\":%s,\"free\":%lld,\"size\":%lld}", media, mediaName(media), blank ? "true" : "false", freeB, size);
   emit(b);
   if (!blank && !hasFlag(argc, argv, L"--allow-nonblank")) {
-    if (rewritable(media)) fail(0xC0AA0402, "", std::string("The ") + mediaName(media) + " disc is not blank. Use \"Erase rewritable disc\" first, or insert a blank disc.");
-    fail(0xC0AA0402, "", std::string("The ") + mediaName(media) + " disc in the drive has already been written to. Insert a blank disc.");
+    if (rewritable(media)) fail(E_IMAPI_DF2DATA_MEDIA_NOT_BLANK, "", std::string("The ") + mediaName(media) + " disc is not blank. Use \"Erase rewritable disc\" first, or insert a blank disc.");
+    fail(E_IMAPI_DF2DATA_MEDIA_NOT_BLANK, "", std::string("The ") + mediaName(media) + " disc in the drive has already been written to. Insert a blank disc.");
   }
   if (freeB > 0 && size > freeB) {
     char m[200]; sprintf(m, "The image (%.2f GB) is larger than the space on the disc (%.2f GB).", size / 1e9, freeB / 1e9);
-    fail(0xC0AA0406, "", m);
+    fail(E_IMAPI_DF2DATA_STREAM_TOO_LARGE_FOR_CURRENT_MEDIA, "", m);
   }
 
   // Write speed: --speed-sectors N (sectors per second, as reported by "list") or --speed X (multiple of 1x)
@@ -525,6 +528,13 @@ int wmain(int argc, wchar_t **argv) {
     else if (!wcscmp(argv[1], L"eject")) { if (argc < 3) fail(E_INVALIDARG, "", "usage: dfburn eject <burner>"); Disp rec = openRecorder(argv[2]); rec.call(L"EjectMedia"); emit("{\"type\":\"done\",\"action\":\"eject\"}"); }
     else if (!wcscmp(argv[1], L"burn")) rc = cmdBurn(argc, argv);
     else if (!wcscmp(argv[1], L"erase")) rc = cmdErase(argc, argv);
+    else if (!wcscmp(argv[1], L"error-text")) {
+      if (argc != 3) fail(E_INVALIDARG, "", "usage: dfburn error-text <hex HRESULT>");
+      wchar_t *end = nullptr; unsigned long code = wcstoul(argv[2], &end, 16);
+      if (!end || end == argv[2] || *end) fail(E_INVALIDARG, "", "Invalid HRESULT");
+      char hex[16]; sprintf(hex, "0x%08lX", code);
+      emit("{\"type\":\"error-text\",\"code\":\"" + std::string(hex) + "\",\"message\":" + jstr(hrText((HRESULT)code)) + "}");
+    }
     else fail(E_INVALIDARG, "", "unknown command");
   } catch (ComError &e) {
     char code[16]; sprintf(code, "0x%08X", (unsigned)e.hr);

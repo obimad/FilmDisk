@@ -39,6 +39,15 @@ internal static class OutputChecks
             assert((bool)Call("IsTechnicalCommand", "$ ffmpeg -i file.mp4")! && (bool)Call("IsTechnicalCommand", "[12:00:00] $ ffmpeg -i file.mp4")!, "Technische Präfixe Dollar und Zeitstempel-Dollar werden ausdrücklich erkannt");
             assert((string)Call("FriendlyTask", "Bildprüfung: Prüffilm · 00:01 / 00:04")! == "Hauptfilm wird analysiert." && (string)Call("FriendlyTask", "Fertig: D:/FilmDisk/Filmabend.iso")! == "Ausgabe abgeschlossen.", "Analyse-Medienrolle und Erfolgsmeldungen werden vor technischen Dateiendungen korrekt erkannt");
             assert((string)Call("FriendlyTask", "Prüfbonus: Video kodieren · 29 fps")! == "Bonusclip wird gerendert." && (string)Call("FriendlyTask", "Prüfintro: Encoder mpeg2_qsv")! == "Intro wird vorbereitet." && (string)Call("FriendlyTask", "Prüffilm: Audio kodieren · Rest ca. 00:03")! == "Ton wird vorbereitet.", "Bonus, Intro und Ton erhalten kurze verständliche Aufgabenbezeichnungen");
+            var verifying = new JobProgress(96, "Gebrannte Daten überprüfen · vollständige Leseprüfung seit 00:17:12 · Windows meldet keinen Lesefortschritt") { Indeterminate = true };
+            progress.Report(verifying); progress.Flush();
+            assert(((ProgressBar)Field("_progress")).IsIndeterminate && !((TextBlock)Field("_totalStatus")).Text.Contains("96") && bar.IsIndeterminate, "Direkter Disc-Export zeigt Vollprüfung als Aktivität statt eingefrorenen 96 Prozent");
+            Call("ApplyArchiveProgress", verifying);
+            assert(((ProgressBar)Field("_archiveProgress")).IsIndeterminate && ((TextBlock)Field("_archiveStatus")).Text.Contains("00:17:12"), "ISO-Brennmodul zeigt Prüfaktivität und verstrichene Prüfzeit");
+            Call("ApplyArchiveProgress", new JobProgress(100, "Disc gebrannt und mit Windows überprüft."));
+            assert(!((ProgressBar)Field("_archiveProgress")).IsIndeterminate && ((ProgressBar)Field("_archiveProgress")).Value == 100, "Erfolg beendet die Prüfanimation im ISO-Brennmodul");
+            progress.Report(new JobProgress(35, "Prüffilm: Video kodieren") { StagePercent = 25.5 }); progress.Flush();
+            assert(!((ProgressBar)Field("_progress")).IsIndeterminate && !bar.IsIndeterminate, "Nächste messbare Phase kehrt zu echtem Prozentfortschritt zurück");
         }
         var expander = (Expander)Field("_detailsExpander");
         assert(!expander.IsExpanded && expander.Content == Field("_log"), "Verlauf und technische Details sind standardmäßig eingeklappt statt laufend sichtbar");
@@ -54,9 +63,9 @@ internal static class OutputChecks
         Save((FrameworkElement)settings.Content, 420, 260, Path.Combine(folder, "settings-dummy.png"));
         selector.SelectedValue = originalTheme; settings.Close(); MetalTheme.Apply(window, "NightBlue");
         Call("CaptureEncoderStatus", "Prüffilm: Encoder mpeg2_qsv"); ((TextBlock)Field("_hardware")).Text = "Automatik · Hardwareprüfung beim Start";
-        var tabs = (TabControl)Field("_tabs"); tabs.SelectedIndex = 3; ((Button)Field("_export")).IsEnabled = false; ((Button)Field("_cancel")).IsEnabled = true;
+        var tabs = (TabControl)Field("_tabs"); tabs.SelectedIndex = 4; ((Button)Field("_export")).IsEnabled = false; ((Button)Field("_cancel")).IsEnabled = true;
         var surface = (FrameworkElement)window.Content; surface.Measure(new Size(1250, 760)); surface.Arrange(new Rect(0, 0, 1250, 760)); surface.UpdateLayout();
-        var outputGrid = (Grid)((TabItem)tabs.Items[3]).Content; var left = (ScrollViewer)outputGrid.Children[0];
+        var outputGrid = (Grid)((TabItem)tabs.Items[4]).Content; var left = (ScrollViewer)outputGrid.Children[0];
         assert(left.ScrollableHeight < 1, "Standardausgabe passt bei 1250×800-Fenster ohne vertikales Scrollen");
         Save(surface, 1536, 900, Path.Combine(folder, "output-dummy.png"));
         Console.WriteLine("OUTPUT-DUMMY-SCREENSHOT " + Path.Combine(folder, "output-dummy.png")); Console.WriteLine("SETTINGS-DUMMY-SCREENSHOT " + Path.Combine(folder, "settings-dummy.png"));

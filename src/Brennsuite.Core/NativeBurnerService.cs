@@ -51,6 +51,8 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
         if(device.FreeBytes>0&&device.FreeBytes<image.SizeBytes)throw new IOException("Das ISO-Abbild passt nicht auf den eingelegten Rohling.");
         cancellationToken.ThrowIfCancellationRequested();
         var args=new List<string>{"burn",image.Path,device.Id,"--no-eject"};if(verify)args.Add("--verify");if(speed>0)args.AddRange(["--speed-sectors",speed.ToString()]);
+        using var diagnostic = new BurnDiagnosticLog();
+        diagnostic.Write($"ISO={image.Path}; bytes={image.SizeBytes}; recorder={device.Id}; verify={verify}; speedSectors={speed}");
         var start=new ProcessStartInfo(_helper){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};foreach(var arg in args)start.ArgumentList.Add(arg);
         using var process=new Process{StartInfo=start};if(!process.Start())throw new IOException("Windows-Brennmodul konnte nicht gestartet werden.");
         using var cancel=cancellationToken.Register(()=>
@@ -60,24 +62,26 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
             _=Task.Run(async()=>{await Task.Delay(30000);try{if(!process.HasExited)process.Kill(true);}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}});
         });
         string? failure=null;bool done=false;double last=0;
+        var burnProgress = new BurnProgressTracker(image.SizeBytes); JobProgress? currentProgress = null;
         var errors=process.StandardError.ReadToEndAsync();
         while(await process.StandardOutput.ReadLineAsync().ConfigureAwait(false) is {} line)
         {
+            diagnostic.Write(line);
             using var doc=JsonDocument.Parse(line);var e=doc.RootElement;var type=e.GetProperty("type").GetString();
             if(type=="error")failure=(e.GetProperty("message").GetString()??"")+(e.TryGetProperty("code",out var code)?" · "+code.GetString():"");
             if(type=="done")done=true;
             if(type=="progress")
             {
-                var phase=e.GetProperty("phase").GetString();var fraction=e.GetProperty("fraction").GetDouble();
-                var pc=phase switch{"writing"=>2+fraction*90,"finalizing"=>93,"verifying"=>96,"completed"=>99,_=>1};last=Math.Max(last,pc);
-                var label=phase switch{"preparing"=>"ISO und Brenner prüfen","validating"=>"Rohling prüfen","formatting"=>"Rohling vorbereiten","initializing"=>"Brenner vorbereiten","calibrating"=>"Laser kalibrieren","writing"=>"Disc schreiben","finalizing"=>"Disc abschließen","verifying"=>"Gebrannte Daten überprüfen","completed"=>"Brennvorgang abgeschlossen",_=>"Windows-Brennmodul arbeitet"};
-                var detail=e.TryGetProperty("bytesDone",out var bytes)?$" · {bytes.GetInt64()/1e9:0.00} / {image.SizeBytes/1e9:0.00} GB":"";
-                progress.Report(new(last,label+detail));
+                currentProgress = burnProgress.Read(e); last = currentProgress.Percent;
+                progress.Report(currentProgress);
             }
-            else if(type=="log")progress.Report(new(last,e.GetProperty("message").GetString()??""));
+            else if(type=="log")progress.Report(new(last,e.GetProperty("message").GetString()??"") { Indeterminate = currentProgress?.Indeterminate ?? false });
         }
         await process.WaitForExitAsync();var stderr=await errors;cancellationToken.ThrowIfCancellationRequested();
-        if(process.ExitCode!=0||failure!=null||!done)throw new IOException("Brennen fehlgeschlagen: "+(failure??stderr));
+        diagnostic.Write($"exit={process.ExitCode}; confirmedDone={done}; stderr={stderr}");
+        if(process.ExitCode!=0||failure!=null||!done)throw new IOException("Brennen fehlgeschlagen: "+(failure??stderr)
+            + (currentProgress == null ? "" : "\nLetzter gemeldeter Schritt: " + currentProgress.Message)
+            + (diagnostic.FilePath == null ? "" : "\nBrennprotokoll: " + diagnostic.FilePath));
         progress.Report(new(100,verify?"Disc gebrannt und mit Windows überprüft.":"Disc erfolgreich gebrannt."));
     }
 }

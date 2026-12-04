@@ -11,7 +11,7 @@ using Brennsuite.Core;
 internal static class Program
 {
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
     {
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var exit = 1;
@@ -19,6 +19,7 @@ internal static class Program
         {
             try
             {
+                if (args is ["--chapter-preview", var source]) { await ChapterPreviewChecks.Run(source, Assert); exit = 0; return; }
                 var window = new MainWindow();
                 Invoke(window, "ResetProject");
                 var project = (DiscProject)Field(window, "_project");
@@ -30,6 +31,7 @@ internal static class Program
                 Assert(element.Text == "RENDERTEST ÄÖÜ", "Texteingabe schreibt unmittelbar ins Modell");
                 Assert((bool)Field(window, "_dirty"), "Texteingabe markiert Projekt als ungespeichert");
                 EditorChecks.Run(Assert);
+                ChapterChecks.Run(Assert);
                 Assert(project.RenderEngine == RenderEngine.Automatic, "Neue Projekte verwenden die Render-Automatik");
                 project.RenderEngine = RenderEngine.Nvidia; Invoke(window, "ApplyLoadedRenderEnginePreference");
                 Assert(project.RenderEngine == RenderEngine.Automatic && (bool)Field(window, "_dirty") && ((TextBlock)Field(window, "_status")).Text.Contains("NVIDIA-Vorgabe"), "Geladene NVIDIA-Vorgabe wird sichtbar und als Änderung auf Automatisch migriert");
@@ -63,7 +65,7 @@ internal static class Program
                 Invoke(window, "SetEditingEnabled", false);
                 Assert(!((StackPanel)Field(window, "_projectToolbar")).IsEnabled && !((StackPanel)Field(window, "_outputProperties")).IsEnabled, "Exportvorbereitung sperrt Projekt-Toolbar und Ausgabeeinstellungen");
                 var tabs = (TabControl)Field(window, "_tabs");
-                Assert(tabs.Items.Cast<TabItem>().Take(3).All(x => !x.IsEnabled) && ((TabItem)tabs.Items[3]).IsEnabled, "Exportvorbereitung sperrt Bearbeitung, Ausgabe und Abbrechen bleiben erreichbar");
+                Assert(tabs.Items.Cast<TabItem>().Where(tab => tab.Tag!.ToString() != "Output").All(x => !x.IsEnabled) && tabs.Items.Cast<TabItem>().Single(tab => tab.Tag!.ToString() == "Output").IsEnabled, "Exportvorbereitung sperrt Bearbeitung, Ausgabe und Abbrechen bleiben erreichbar");
                 Invoke(window, "SetEditingEnabled", true);
                 typeof(MainWindow).GetField("_exportPreparing", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(window, true);
                 await (Task)typeof(MainWindow).GetMethod("Export", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(window, [])!;
@@ -193,7 +195,7 @@ internal static class Program
                     Assert(MetalTheme.Current == theme && window.Resources.Contains("Metal.Face"), theme + " installiert gebürstete Oberflächen und funktionale Schalterressourcen");
                     Assert(reference.SequenceEqual(RenderBytes(MenuRenderer.Compose(page), 1920, 1080)), theme + " verändert keine Pixel der Disc-Menügestaltung");
                 }
-                ((TabControl)Field(window, "_tabs")).SelectedIndex = 1;
+                ((TabControl)Field(window, "_tabs")).SelectedIndex = 2;
                 var surface = (FrameworkElement)window.Content;
                 surface.Measure(new Size(1536, 900)); surface.Arrange(new Rect(0, 0, 1536, 900)); surface.UpdateLayout();
                 var screenPath = Path.Combine(folder, "editor-screenshot.png");
@@ -215,7 +217,7 @@ internal static class Program
             {
                 foreach (Window window in application.Windows)
                     if (window is MainWindow) typeof(MainWindow).GetField("_closing", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(window, true);
-                application.Shutdown();
+                application.Shutdown(exit);
             }
         };
         application.Run(); return exit;

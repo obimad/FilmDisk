@@ -138,12 +138,25 @@ public sealed partial class MainWindow : Window
         topActions.Children.Add(Btn("⚙ Einstellungen", ShowSettings, "Oberfläche und Darstellung"));
         var bottom = new Border { Background = B("#0A111B"), Padding = new Thickness(22, 10, 22, 10) }; DockPanel.SetDock(bottom, Dock.Bottom); _status.Text = "Bereit"; _status.Foreground = B("#9BB2C5"); bottom.Child = _status; root.Children.Add(bottom);
         _tabs.Margin = new Thickness(16, 0, 16, 12); _tabs.Background = B("#101722"); _tabs.BorderBrush = B("#314359"); root.Children.Add(_tabs);
-        _tabs.Items.Add(Tab("01  Medien", BuildMedia()));
-        _tabs.Items.Add(Tab("02  Menü gestalten", BuildEditor()));
-        _tabs.Items.Add(Tab("03  Vorschau", BuildPreview()));
-        _tabs.Items.Add(Tab("04  Ausgabe", BuildOutput()));
-        _tabs.Items.Add(Tab("05  Disc-Archiv & Brennen", BuildArchive()));
-        _tabs.SelectionChanged += (_, e) => { if (e.Source != _tabs) return; if (_tabs.SelectedIndex == 0) MediaProperties(); if (_tabs.SelectedIndex == 2) ShowPreviewMenu(_page ?? _project.Menus.FirstOrDefault()); else StopPlayback(); };
+        AddWorkspace(WorkspacePage.Media, "01  Medien", BuildMedia());
+        AddWorkspace(WorkspacePage.Chapters, "02  Kapitel", BuildChapters());
+        AddWorkspace(WorkspacePage.Menu, "03  Menü gestalten", BuildEditor());
+        AddWorkspace(WorkspacePage.Preview, "04  Vorschau", BuildPreview());
+        AddWorkspace(WorkspacePage.Output, "05  Ausgabe", BuildOutput());
+        AddWorkspace(WorkspacePage.Archive, "06  Disc-Archiv & Brennen", BuildArchive());
+        _tabs.SelectionChanged += (_, e) =>
+        {
+            if (e.Source != _tabs) return;
+            if (IsWorkspace(WorkspacePage.Media)) MediaProperties();
+            if (IsWorkspace(WorkspacePage.Menu)) ElementProperties();
+            if (IsWorkspace(WorkspacePage.Preview)) ShowPreviewMenu(_page ?? _project.Menus.FirstOrDefault()); else StopPlayback();
+            if (IsWorkspace(WorkspacePage.Chapters))
+            {
+                if (e.RemovedItems.OfType<TabItem>().Any(tab => Equals(tab.Tag, WorkspacePage.Media))) _chapterRequestedFilm = _media.SelectedItem as MediaAsset;
+                RefreshChapterFilms();
+            }
+            else StopChapterPlayback();
+        };
     }
 
     private UIElement BuildMedia()
@@ -152,7 +165,7 @@ public sealed partial class MainWindow : Window
         var left = new DockPanel { Margin = new Thickness(0, 0, 18, 0) }; grid.Children.Add(left);
         var heading = new StackPanel(); heading.Children.Add(Heading("Deine Mediathek", "Hauptfilm, Bonus und optionales Startintro – Dateien hierher ziehen."));
         var tools = Row(); tools.Children.Add(Btn("+ Hauptfilm", () => AddMedia(MediaRole.MainFilm))); tools.Children.Add(Btn("+ Bonus", () => AddMedia(MediaRole.Bonus))); tools.Children.Add(Btn("+ Intro", () => AddMedia(MediaRole.Intro))); tools.Children.Add(Btn("Entfernen", RemoveMedia)); heading.Children.Add(tools); DockPanel.SetDock(heading, Dock.Top); left.Children.Add(heading);
-        _media.SelectionChanged += (_, _) => MediaProperties();
+        _media.SelectionChanged += (_, _) => { _chapterRequestedFilm = _media.SelectedItem as MediaAsset; MediaProperties(); };
         _media.AllowDrop = true; _media.Drop += async (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] files) await ImportFiles(files, MediaRole.MainFilm); };
         _media.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) && !_busy ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
         left.Children.Add(_media);
@@ -213,6 +226,7 @@ public sealed partial class MainWindow : Window
     private void ResetProject()
     {
         StopPlayback();
+        StopChapterPlayback(); _chapterFilm = null;
         _progress.Value = 0; _totalStatus.Text = "Gesamtfortschritt · 0 %"; EndStageProgress("Keine aktive Phase."); ResetEncodingStatus();
         _loading = true;
         _element = null; _page = null; _media.ItemsSource = _project.Media; _menus.ItemsSource = _project.Menus;
@@ -220,7 +234,8 @@ public sealed partial class MainWindow : Window
         _media.SelectedIndex = _project.Media.Count > 0 ? 0 : -1;
         RefreshMediaList(); MediaProperties(); OutputProperties(); _loading = false; _dirty = false; UpdateTitle();
         _status.Text = "Projekt bereit · Dateien bleiben an ihrem ursprünglichen Speicherort.";
-        if (_tabs.SelectedIndex == 2) ShowPreviewMenu(_project.Menus.FirstOrDefault());
+        if (IsWorkspace(WorkspacePage.Preview)) ShowPreviewMenu(_project.Menus.FirstOrDefault());
+        if (IsWorkspace(WorkspacePage.Chapters)) RefreshChapterFilms();
     }
 
     private void Dirty()
@@ -265,7 +280,7 @@ public sealed partial class MainWindow : Window
     {
         if (_closing) return;
         e.Cancel = true;
-        if (await ConfirmSave()) { _closing = true; StopPlayback(); _ = Dispatcher.BeginInvoke(Close); }
+        if (await ConfirmSave()) { _closing = true; StopPlayback(); StopChapterPlayback(); _ = Dispatcher.BeginInvoke(Close); }
     }
 
     private async Task AddMedia(MediaRole role)
@@ -386,17 +401,11 @@ public sealed partial class MainWindow : Window
             finally { _scans--; _export.IsEnabled = !_busy; _projectToolbar.IsEnabled = !_busy; }
         }));
         Choice(_mediaProperties, "Nach dem Film zurück zu", new[] { new Option("Aufrufendes Menü (automatisch)", "") }.Concat(_project.Menus.Select(x => new Option(x.Name, x.Id))), asset.ReturnMenuId, value => { asset.ReturnMenuId = (string)value; Dirty(); });
-        _mediaProperties.Children.Add(Heading("Kapitel", "Position in Sekunden ab Filmanfang."));
-        foreach (var chapter in asset.Chapters.ToArray())
+        if (asset.Role != MediaRole.Intro)
         {
-            var box = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
-            var hint = new TextBlock { Foreground = B("#F5C66C"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
-            void UpdateHint() { hint.Text = PreviewRules.ChapterNote(asset.Info, chapter.Seconds) ?? ""; hint.Visibility = hint.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible; }
-            TextField(box, "Name", chapter, nameof(chapter.Name)); NumberField(box, "Position (Sekunden)", chapter, nameof(chapter.Seconds), 0, asset.Info?.DurationSeconds ?? 86400, UpdateHint);
-            UpdateHint(); box.Children.Add(hint);
-            box.Children.Add(Btn("Kapitel entfernen", () => { if (MessageBox.Show(this, $"Kapitel „{chapter.Name}“ entfernen?", "Kapitel entfernen", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) { asset.Chapters.Remove(chapter); Dirty(); MediaProperties(); } })); _mediaProperties.Children.Add(box);
+            _mediaProperties.Children.Add(Heading("Kapitel", $"{asset.Chapters.Count} Marken · Direkt am Filmbild setzen."));
+            _mediaProperties.Children.Add(Btn("In Kapitelvorschau bearbeiten", () => { _chapterRequestedFilm = asset; SelectWorkspace(WorkspacePage.Chapters); }));
         }
-        _mediaProperties.Children.Add(Btn("+ Kapitel", () => { asset.Chapters.Add(new Chapter { Name = $"Kapitel {asset.Chapters.Count + 1}" }); Dirty(); MediaProperties(); }));
     }
 
     private static string RoleName(MediaRole role) => role switch { MediaRole.MainFilm => "Hauptfilm", MediaRole.Bonus => "Bonusmaterial", _ => "Startintro" };
@@ -560,9 +569,9 @@ public sealed partial class MainWindow : Window
     private void SetEditingEnabled(bool enabled)
     {
         _projectToolbar.IsEnabled = enabled;
-        for (var index = 0; index < 3; index++) ((TabItem)_tabs.Items[index]).IsEnabled = enabled;
+        foreach (TabItem tab in _tabs.Items) if (!Equals(tab.Tag, WorkspacePage.Output)) tab.IsEnabled = enabled;
         _outputProperties.IsEnabled = enabled;
-        if (_tabs.Items.Count > 4) ((TabItem)_tabs.Items[4]).IsEnabled = enabled;
+        if (!enabled) { StopChapterPlayback(); StopPlayback(); }
     }
 
     private async Task ExportPrepared()
@@ -591,7 +600,7 @@ public sealed partial class MainWindow : Window
         ApplyStageProgress(new JobProgress(0, "Analyse / Kodierung wird vorbereitet"));
         if (_project.EncodingPolicy == EncodingPolicy.Automatic) _boundedOutputLog.Append("Automatik: Kurzanalyse zuerst. Offensichtliche SDR-Umwandlungen ohne Vollscan; nur Übernahmekandidaten und HDR werden vollständig geprüft. Passende Streams werden übernommen, übrige kompatibel umgewandelt.");
         // Disable editing for the duration: the renderer and authoring backend use one coherent project snapshot.
-        for (var i = 0; i < 3; i++) ((TabItem)_tabs.Items[i]).IsEnabled = false;
+        SetEditingEnabled(false);
         _outputProperties.IsEnabled = false;
         try
         {
@@ -705,8 +714,8 @@ public sealed partial class MainWindow : Window
     private async void OnWindowKey(object sender, KeyEventArgs e)
     {
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.S) { e.Handled = true; await SaveProject(); return; }
-        if (_tabs.SelectedIndex == 1 && e.Key == Key.Delete && Keyboard.FocusedElement is not TextBox) { e.Handled = true; RemoveElement(); }
-        if (_tabs.SelectedIndex != 2 || Keyboard.FocusedElement is TextBox || _playing != null || _previewPage == null) return;
+        if (IsWorkspace(WorkspacePage.Menu) && e.Key == Key.Delete && Keyboard.FocusedElement is not TextBox) { e.Handled = true; RemoveElement(); }
+        if (!IsWorkspace(WorkspacePage.Preview) || Keyboard.FocusedElement is TextBox || _playing != null || _previewPage == null) return;
         var buttons = _previewPage.Elements.Where(x => x.Kind == ElementKind.Button).ToArray(); if (buttons.Length == 0) return;
         if (e.Key is Key.Right or Key.Down or Key.Left or Key.Up)
         {

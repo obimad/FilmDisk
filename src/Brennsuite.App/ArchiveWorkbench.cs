@@ -157,13 +157,13 @@ public sealed partial class MainWindow
     {
         if (_busy || _exportPreparing || _scans > 0) return;
         _busy = true; _archiveJob = new CancellationTokenSource(); _archiveTools.IsEnabled = false; _archiveDetails.IsEnabled = false; _archiveList.IsEnabled = false; _archiveBurn.IsEnabled = false; _archiveCreateIso.IsEnabled = false; _archiveCancel.IsEnabled = true;
-        _projectToolbar.IsEnabled = false; _export.IsEnabled = false; for (var index = 0; index < 4; index++) ((TabItem)_tabs.Items[index]).IsEnabled = false;
-        _archiveProgress.Value = 0; _boundedArchiveLog.Clear(); _archiveLog.Clear(); _archiveStatus.Text = title;
+        _projectToolbar.IsEnabled = false; _export.IsEnabled = false; StopChapterPlayback(); StopPlayback(); foreach (TabItem tab in _tabs.Items) if (!Equals(tab.Tag, WorkspacePage.Archive)) tab.IsEnabled = false;
+        _archiveProgress.IsIndeterminate = false; _archiveProgress.Value = 0; _boundedArchiveLog.Clear(); _archiveLog.Clear(); _archiveStatus.Text = title;
         try
         {
             using var progress = new ThrottledJobProgress(Dispatcher, (latest, entries) =>
             {
-                if (latest != null) { _archiveProgress.Value = Math.Clamp(latest.Percent, 0, 100); _archiveStatus.Text = latest.Message; }
+                if (latest != null) { ApplyArchiveProgress(latest); }
                 foreach (var entry in entries) _boundedArchiveLog.Append($"{DateTime.Now:HH:mm:ss}  {entry.Message}");
                 _archiveLog.Text = _boundedArchiveLog.ToString(); _archiveLog.ScrollToEnd();
             });
@@ -173,8 +173,14 @@ public sealed partial class MainWindow
         catch (Exception ex) { _archiveStatus.Text = ex.Message; _boundedArchiveLog.Append("FEHLER: " + ex.Message); _archiveLog.Text = _boundedArchiveLog.ToString(); Error(ex); }
         finally
         {
+            _archiveProgress.IsIndeterminate = false;
             _archiveJob.Dispose(); _archiveJob = null; _busy = false; _archiveTools.IsEnabled = true; _archiveDetails.IsEnabled = true; _archiveList.IsEnabled = true; _archiveCancel.IsEnabled = false;
-            _projectToolbar.IsEnabled = true; _export.IsEnabled = true; for (var index = 0; index < 4; index++) ((TabItem)_tabs.Items[index]).IsEnabled = true; ArchiveProperties();
+            _projectToolbar.IsEnabled = true; _export.IsEnabled = true; foreach (TabItem tab in _tabs.Items) tab.IsEnabled = true; ArchiveProperties();
         }
+    }
+
+    private void ApplyArchiveProgress(JobProgress latest)
+    {
+        _archiveProgress.IsIndeterminate = latest.Indeterminate; _archiveProgress.Value = Math.Clamp(latest.Percent, 0, 100); _archiveStatus.Text = latest.Message;
     }
 }

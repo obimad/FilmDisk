@@ -1,5 +1,21 @@
 # Prüfstand – 04.12.2026
 
+## Version 0.3.0 – Kapitelvorschau
+
+Core- und WPF-STA-Tests prüfen Filmwechsel, getrennte Kapitellisten, Sortierung, Bildrundung, Duplikatvermeidung, ungültige Medien, Persistenz, Namen, Menübuttonziele und Exportsperren. Beim Entfernen einer verknüpften Marke wird nach Bestätigung nur deren Filmziel auf Filmstart zurückgesetzt.
+
+Reale kurze H.264-Vorschau mit Windows-MediaElement geöffnet: Bild 30 bei 24 fps über Zeitansprung erreicht, Marke über die echte Schaltfläche gesetzt, Einzelbildschritt sowie Play/Pause und Markensprung ausgeführt. Neutraler Screenshot bei 1250×800 ohne Formularscrollleiste geprüft. Daraus eine DVD-ISO über WPF-Renderer/SuiteService/Authoring erzeugt: libVLC meldet zwei Kapitel und startet über den Kapitel-Menübutton Titel 1, Kapitel 2. Die bestehende Blu-ray-/UHD-Kapitelstrecke ist unverändert; für diese Änderung wurde keine neue physische Disc gebrannt.
+
+## Brennprüfung und Fehlerdiagnose
+
+Ein vom Nutzer gestarteter physischer DVD-DL-Lauf der Version 0.2.2 meldete abgeschlossene Schreibphase und Disc-Abschluss, anschließend wiederholt Vollprüfung und schließlich `0xC0AA020D`. Das ist laut Windows-SDK `E_IMAPI_RECORDER_COMMAND_TIMEOUT`. Der zuvor ausgegebene Text „Buffer underrun“ war falsch. Ein erfolgreicher physischer Gesamt-Brennlauf bleibt unbestätigt; Rohling, Laufwerk und Verbindung sind als Ursache nicht gegeneinander abgegrenzt. Es wurde kein weiterer Brennversuch gestartet und kein belegter Rohling gelöscht.
+
+Nach Ende des Brennhelpers ließ sich das DVD-Verzeichnis sofort lesen. Eine separate, ausschließlich lesende 64-KB-Stichprobe am Ende einer großen Filmdatei lieferte nach knapp einer Minute noch kein Ergebnis; nur dieser eigene Prüfprozess wurde beendet. Die Verzeichnislesbarkeit bestätigt deshalb keine vollständige Lesbarkeit der DVD. Das grenzt den Befund auf einen realen Zugriffsstillstand im Lesepfad ein, beweist aber weder einen Medienfehler noch einen USB-/Laufwerksdefekt.
+
+Version 0.3.0 verwendet die benannten SDK-Konstanten. Gerätefreie native Tests prüfen Timeout, verlorenen Datenstrom, fehlgeschlagene Prüfung, Geschwindigkeits- und Medienfehler. Core-/STA-Tests prüfen Vollprüfung ohne alte Schreibbytes und ohne scheinbaren Prozentfortschritt, verstrichene Prüfzeit sowie Rückkehr zum messbaren Fortschritt. Der native Helper wurde neu kompiliert. Das behebt die Diagnose und Darstellung, nicht nachgewiesenermaßen den Laufwerks-Timeout. Neue vollständige Helfer-Ereignisse werden ausschließlich lokal protokolliert.
+
+Reproduktion zusätzlich: `node backend/burn-errors-test.cjs`, `dotnet run --project src/Brennsuite.App/Verification -- --chapter-preview <synthetische-3s-Datei-mit-24fps.mp4>` und `python tests/chapter-playback.py <neutrale-Test-DVD.iso>`. Die beiden letzten Prüfungen benötigen Windows-Videocodecs beziehungsweise eine vorhandene VLC-Installation und greifen ausschließlich auf lokale Testdateien zu.
+
 ## Version 0.2.2 – Rohling einlegen
 
 Core- und WPF-STA-Prüfungen bestanden: sicher leeres Laufwerk → gezielter Auswurf → Einlegedialog → erneute Prüfung desselben Brenners; nicht bereites Laufwerk ohne Auswurf, beschriebenes/zu kleines Medium, abgezogenes Gerät und Abbruch vor dem Schreibzugriff. Wenn automatischer Auswurf fehlschlägt, bleibt manuelles Einlegen möglich. Der Dialog bietet Schublade öffnen, Erneut prüfen und Abbrechen und ist in beide Brennwege eingebunden.

@@ -62,7 +62,7 @@ public sealed class Chapter
 {
     public string Name { get; set; } = "Kapitel";
     public double Seconds { get; set; }
-    public override string ToString() => $"{TimeSpan.FromSeconds(Math.Max(0, Seconds)):hh\\:mm\\:ss}  {Name}";
+    public override string ToString() => $"{TimeSpan.FromSeconds(Math.Max(0, Seconds)):hh\\:mm\\:ss\\.fff}  {Name}";
 }
 
 public sealed class MediaInfo
@@ -161,6 +161,7 @@ public sealed class OutputRequest
 public sealed record JobProgress(double Percent, string Message)
 {
     public double? StagePercent {get;init;}
+    public bool Indeterminate {get;init;}
 }
 public sealed record ScanProgress(double Fraction, string Stage, double Seconds = 0, double DurationSeconds = 0);
 public sealed record HardwareCapabilities(bool NvidiaH264, bool NvidiaHevc, bool IntelMpeg2, string Summary, bool IntelH264 = false, bool IntelHevc = false);

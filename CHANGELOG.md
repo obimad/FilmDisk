@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.3.0
+
+- Eigener Bereich „02 Kapitel“ zwischen Medien und Menügestaltung: Filmvorschau, Play/Pause, Zeitleiste, Zeitansprung, Bildschritte und Kapitelmarken direkt am Bild.
+- Marken pro Hauptfilm/Bonusclip speichern, benennen, anspringen und entfernen; Dopplungen vermeiden und im Menüeditor als Buttonziel auswählen.
+- Sichere Exportsperren auch für den neuen Bereich; Kapitelplayer wird bei Tabwechsel und Export geschlossen.
+- Vollständige Brennprüfung als Aktivität mit verstrichener Prüfzeit statt eingefrorenen 96 Prozent und übernommenen Schreibbytes anzeigen.
+- Native IMAPI-Fehlertexte gegen Windows-SDK-Konstanten korrigiert: `0xC0AA020D` ist ein Laufwerks-Timeout; Buffer underrun ist `0xC0AA0300`.
+- Lokale Brennprotokolle mit Rohereignissen und letzter Phase für spätere Fehlerdiagnose. Kein automatischer Wiederholungsversuch.
+
 ## 0.2.2
 
 - Ein bestätigter Brennauftrag öffnet bei leerem Laufwerk die Schublade und wartet im Einlegedialog auf einen Rohling.
