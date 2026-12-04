@@ -1,5 +1,6 @@
 using System.Reflection;
 using Brennsuite.Core;
+if (args is ["--callback-child"]) { Console.WriteLine(Environment.ProcessId); for (var index = 0; index < 100_000; index++) Console.WriteLine("callback-child-data"); return; }
 var failures = new List<string>();
 void Check(string name, bool pass) { Console.WriteLine($"{(pass ? "PASS" : "FAIL")} {name}"); if (!pass) failures.Add(name); }
 var core = Assembly.Load("Brennsuite.Core");
@@ -12,6 +13,7 @@ await BurnMediaChecks.Run(Check);
 await ChapterChecks.Run(Check);
 Check("Vollprüfung besitzt eine ausdrückliche Anzeige ohne vorgetäuschten Lesefortschritt", core.GetType("Brennsuite.Core.BurnProgressTracker") != null && typeof(JobProgress).GetProperty("Indeterminate") != null);
 BurnProgressChecks.Run(Check);
+BurnVerificationChecks.Run(Check);
 var fastDvdInput=new MediaInfo{Codec="h264",Width=1920,Height=1080,Fps=25,PixelFormat="yuv420p",BitRate=22_000_000,ColorTransfer="bt709"};
 var probePolicy=core.GetType("Brennsuite.Core.AnalysisPolicy");
 Check("Vollprüfung wird für ohnehin umzukodierende SDR-Dateien geplant übersprungen",probePolicy!=null && (bool)probePolicy.GetMethod("NeedsFullScan")!.Invoke(null,[fastDvdInput,DiscFormat.Dvd,EncodingPolicy.Automatic,true])! == false);
@@ -111,3 +113,18 @@ if(args.Length>=2&&args[0]=="--probe")
     Check("Echte Videodatei nach Bitstreamprüfung ohne Neukodierung",bdDecision.CopyVideo);
 }
 Environment.ExitCode = failures.Count == 0 ? 0 : 1;
+if (args is ["--analysis-regression", var analysisSource])
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+    try { var info = await new MediaProbe(new ToolPaths()).ProbeAsync(analysisSource, true, timeout.Token); Check("Echte vollständige Analyse endet mit Fortschritt ohne Überlauf oder blockierten Ausgabekanal", info.FullScanCompleted); }
+    catch (Exception ex) { Console.WriteLine(ex.GetType().Name + ": " + ex.Message); Check("Echte vollständige Analyse endet mit Fortschritt ohne Überlauf oder blockierten Ausgabekanal", false); }
+    using var callbackTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+    var clock = System.Diagnostics.Stopwatch.StartNew(); bool callbackFailed = false; var callbackChildId = 0;
+    try { await ProcessRunner.RunAsync("dotnet", [typeof(DiscProject).Assembly.Location.Replace("Brennsuite.Core.dll", "Brennsuite.Tests.dll"), "--callback-child"], callbackTimeout.Token, value => { int.TryParse(value, out callbackChildId); throw new InvalidOperationException("callback-test-error"); }, captureOutput: false); }
+    catch (InvalidOperationException ex) when (ex.Message == "callback-test-error") { callbackFailed = true; }
+    Check("Fehler im Ausgabeparser beendet nur seinen Kindprozess sofort statt bis Timeout zu hängen", callbackFailed && clock.Elapsed < TimeSpan.FromSeconds(2));
+    await Task.Delay(50); var callbackChildGone = false;
+    try { callbackChildGone = System.Diagnostics.Process.GetProcessById(callbackChildId).HasExited; } catch (ArgumentException) { callbackChildGone = true; }
+    Check("Abgebrochener Ausgabeparser hinterlässt keinen verwaisten Analyseprozess", callbackChildId > 0 && callbackChildGone);
+    Environment.ExitCode = failures.Count == 0 ? 0 : 1;
+}

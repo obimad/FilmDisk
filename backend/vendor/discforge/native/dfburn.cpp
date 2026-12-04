@@ -3,7 +3,7 @@
 // object per line on stdout so the app can show live progress.
 //
 //   dfburn list
-//   dfburn burn  <image.iso> <recorderUniqueId|index> [--speed-sectors N | --speed X] [--no-eject] [--allow-nonblank]
+//   dfburn burn  <image.iso> <recorderUniqueId|index> [--verification none|quick|full] [--speed-sectors N | --speed X] [--no-eject] [--allow-nonblank]
 //   dfburn erase <recorderUniqueId|index> [--full]
 //
 // While burning, writing the line "cancel" to stdin asks IMAPI2 to stop.
@@ -399,8 +399,29 @@ static bool hasFlag(int argc, wchar_t **argv, const wchar_t *flag) {
   return false;
 }
 
+// Pure parsing: validate before creating any recorder or accessing a disc.
+static IMAPI_BURN_VERIFICATION_LEVEL verificationOption(int argc, wchar_t **argv) {
+  IMAPI_BURN_VERIFICATION_LEVEL result = IMAPI_BURN_VERIFICATION_NONE;
+  bool selected = false;
+  for (int i = 2; i < argc; ++i) {
+    if (!wcscmp(argv[i], L"--verify")) {
+      if (selected) fail(E_INVALIDARG, "", "Conflicting verification options.");
+      selected = true; result = IMAPI_BURN_VERIFICATION_FULL;
+    } else if (!wcscmp(argv[i], L"--verification")) {
+      if (selected || i + 1 >= argc) fail(E_INVALIDARG, "", "Expected one verification level: none, quick or full.");
+      selected = true; const wchar_t *value = argv[++i];
+      if (!wcscmp(value, L"none")) result = IMAPI_BURN_VERIFICATION_NONE;
+      else if (!wcscmp(value, L"quick")) result = IMAPI_BURN_VERIFICATION_QUICK;
+      else if (!wcscmp(value, L"full")) result = IMAPI_BURN_VERIFICATION_FULL;
+      else fail(E_INVALIDARG, "", "Unknown verification level. Use none, quick or full.");
+    }
+  }
+  return result;
+}
+
 static int cmdBurn(int argc, wchar_t **argv) {
   if (argc < 4) fail(E_INVALIDARG, "", "usage: dfburn burn <image.iso> <burner>");
+  const auto verificationLevel = verificationOption(argc, argv);
   const wchar_t *iso = argv[2];
   emit("{\"type\":\"progress\",\"phase\":\"preparing\",\"fraction\":0}");
   WIN32_FILE_ATTRIBUTE_DATA fa;
@@ -421,14 +442,15 @@ static int cmdBurn(int argc, wchar_t **argv) {
   if (!supported) {
     fail(E_IMAPI_DF2DATA_MEDIA_IS_NOT_SUPPORTED, "", "There is no writable disc in the drive. Insert a blank DVD-R/DVD+R (or BD-R for Blu-ray) and try again.");
   }
-  if (hasFlag(argc, argv, L"--verify")) {
+  if (verificationLevel != IMAPI_BURN_VERIFICATION_NONE) {
     IBurnVerification *verification = nullptr;
     HRESULT verificationHr = fmt.p->QueryInterface(__uuidof(IBurnVerification), (void**)&verification);
-    if (FAILED(verificationHr)) fail(verificationHr, "", "Full burn verification is unavailable on this system.");
-    verificationHr = verification->put_BurnVerificationLevel(IMAPI_BURN_VERIFICATION_FULL);
+    if (FAILED(verificationHr)) fail(verificationHr, "", "The selected burn verification is unavailable on this system.");
+    verificationHr = verification->put_BurnVerificationLevel(verificationLevel);
     verification->Release();
-    if (FAILED(verificationHr)) fail(verificationHr, "", "Could not enable full burn verification.");
+    if (FAILED(verificationHr)) fail(verificationHr, "", "Could not enable the selected burn verification.");
   }
+  emit("{\"type\":\"log\",\"message\":" + jstr(verificationLevel == IMAPI_BURN_VERIFICATION_FULL ? "Pruefstufe: vollstaendige Datenpruefung." : verificationLevel == IMAPI_BURN_VERIFICATION_QUICK ? "Pruefstufe: Schnellpruefung mit Stichproben." : "Pruefstufe: keine Datenpruefung.") + "}");
   long media = (long)fmt.getInt(L"CurrentPhysicalMediaType");
   bool blank = fmt.getBool(L"MediaHeuristicallyBlank");
   long long freeB = fmt.getInt(L"FreeSectorsOnMedia") * 2048LL;
@@ -534,6 +556,10 @@ int wmain(int argc, wchar_t **argv) {
       if (!end || end == argv[2] || *end) fail(E_INVALIDARG, "", "Invalid HRESULT");
       char hex[16]; sprintf(hex, "0x%08lX", code);
       emit("{\"type\":\"error-text\",\"code\":\"" + std::string(hex) + "\",\"message\":" + jstr(hrText((HRESULT)code)) + "}");
+    }
+    else if (!wcscmp(argv[1], L"verification-option")) {
+      const auto level = verificationOption(argc, argv);
+      emit("{\"type\":\"verification-option\",\"level\":" + std::to_string((int)level) + "}");
     }
     else fail(E_INVALIDARG, "", "unknown command");
   } catch (ComError &e) {

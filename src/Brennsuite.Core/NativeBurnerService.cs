@@ -40,8 +40,9 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
         try{await ProcessRunner.RunAsync(_helper,["eject",recorderId],timeout.Token).ConfigureAwait(false);}
         catch(OperationCanceledException) when(!cancellationToken.IsCancellationRequested){throw new IOException("Die Schublade antwortet nicht. Bitte am Laufwerk öffnen.");}
     }
-    public async Task BurnIsoAsync(string isoPath,string recorderId,IProgress<JobProgress> progress,CancellationToken cancellationToken=default,bool verify=true,int speed=0,Func<BurnMediaPrompt,CancellationToken,Task<bool>>? requestMedia=null)
+    public async Task BurnIsoAsync(string isoPath,string recorderId,IProgress<JobProgress> progress,CancellationToken cancellationToken=default,BurnVerificationMode verification=BurnVerificationMode.Quick,int speed=0,Func<BurnMediaPrompt,CancellationToken,Task<bool>>? requestMedia=null)
     {
+        var verificationArguments = BurnVerification.Arguments(verification);
         var image=await new ExistingDiscService().InspectAsync(isoPath,cancellationToken);
         if(image.Kind!="ISO")throw new InvalidOperationException("Zum Brennen eine ISO-Datei auswählen.");
         BurnerInfo device;
@@ -50,9 +51,9 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
         if(!device.IsBlank)throw new IOException("Bitte einen leeren, beschreibbaren Rohling einlegen. Vorhandene Daten werden nicht gelöscht.");
         if(device.FreeBytes>0&&device.FreeBytes<image.SizeBytes)throw new IOException("Das ISO-Abbild passt nicht auf den eingelegten Rohling.");
         cancellationToken.ThrowIfCancellationRequested();
-        var args=new List<string>{"burn",image.Path,device.Id,"--no-eject"};if(verify)args.Add("--verify");if(speed>0)args.AddRange(["--speed-sectors",speed.ToString()]);
+        var args=new List<string>{"burn",image.Path,device.Id,"--no-eject"};args.AddRange(verificationArguments);if(speed>0)args.AddRange(["--speed-sectors",speed.ToString()]);
         using var diagnostic = new BurnDiagnosticLog();
-        diagnostic.Write($"ISO={image.Path}; bytes={image.SizeBytes}; recorder={device.Id}; verify={verify}; speedSectors={speed}");
+        diagnostic.Write($"ISO={image.Path}; bytes={image.SizeBytes}; recorder={device.Id}; verification={verification}; speedSectors={speed}");
         var start=new ProcessStartInfo(_helper){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};foreach(var arg in args)start.ArgumentList.Add(arg);
         using var process=new Process{StartInfo=start};if(!process.Start())throw new IOException("Windows-Brennmodul konnte nicht gestartet werden.");
         using var cancel=cancellationToken.Register(()=>
@@ -62,7 +63,7 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
             _=Task.Run(async()=>{await Task.Delay(30000);try{if(!process.HasExited)process.Kill(true);}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}});
         });
         string? failure=null;bool done=false;double last=0;
-        var burnProgress = new BurnProgressTracker(image.SizeBytes); JobProgress? currentProgress = null;
+        var burnProgress = new BurnProgressTracker(image.SizeBytes, verification: verification); JobProgress? currentProgress = null;
         var errors=process.StandardError.ReadToEndAsync();
         while(await process.StandardOutput.ReadLineAsync().ConfigureAwait(false) is {} line)
         {
@@ -82,6 +83,6 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
         if(process.ExitCode!=0||failure!=null||!done)throw new IOException("Brennen fehlgeschlagen: "+(failure??stderr)
             + (currentProgress == null ? "" : "\nLetzter gemeldeter Schritt: " + currentProgress.Message)
             + (diagnostic.FilePath == null ? "" : "\nBrennprotokoll: " + diagnostic.FilePath));
-        progress.Report(new(100,verify?"Disc gebrannt und mit Windows überprüft.":"Disc erfolgreich gebrannt."));
+        progress.Report(new(100,BurnVerification.Completion(verification)));
     }
 }

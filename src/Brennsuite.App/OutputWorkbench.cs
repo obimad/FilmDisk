@@ -28,6 +28,7 @@ public sealed partial class MainWindow
 
     private void ApplyDefaultFolders()
     {
+        _output.Verification = Enum.IsDefined(_userSettings.BurnVerification) ? _userSettings.BurnVerification : BurnVerificationMode.Quick;
         if (string.IsNullOrWhiteSpace(_project.OutputFolder)) _project.OutputFolder = _userSettings.DefaultOutputFolder;
         if (string.IsNullOrWhiteSpace(_project.WorkFolder)) _project.WorkFolder = _userSettings.DefaultWorkFolder;
         _output.WorkDirectory = _project.WorkFolder;
@@ -94,7 +95,7 @@ public sealed partial class MainWindow
         if (latest != null && !IsTechnicalCommand(latest.Message))
         {
             _progress.IsIndeterminate = latest.Indeterminate;
-            _progress.Value = Math.Clamp(latest.Percent, 0, 100); _totalStatus.Text = latest.Indeterminate ? "Vollständige Datenprüfung läuft · kein Prozentwert verfügbar" : $"Gesamtfortschritt · {_progress.Value:0.#} %";
+            _progress.Value = Math.Clamp(latest.Percent, 0, 100); _totalStatus.Text = latest.Indeterminate ? "Datenprüfung läuft · kein Prozentwert verfügbar" : $"Gesamtfortschritt · {_progress.Value:0.#} %";
             _status.Text = FriendlyTask(latest.Message); ApplyStageProgress(latest);
         }
         foreach (var item in entries)
@@ -162,6 +163,7 @@ public sealed partial class MainWindow
         var media = _project.Media.FirstOrDefault(item => message.StartsWith(item.Name + ":", StringComparison.Ordinal) || message.StartsWith(item.Name + " ·", StringComparison.Ordinal) || message.Contains(": " + item.Name + " ·", StringComparison.Ordinal));
         if (media != null && message.StartsWith(media.Name, StringComparison.Ordinal)) text = message[(media.Name.Length + 1)..].ToLowerInvariant();
         var role = media?.Role switch { MediaRole.MainFilm => "Hauptfilm", MediaRole.Bonus => "Bonusclip", MediaRole.Intro => "Intro", _ => "Film" };
+        if (text.StartsWith("disc geschrieben")) return message;
         if (text.Contains("fertig:") || text.Contains("ausgabe fertig") || text.Contains("disc-dateien gespeichert")) return "Ausgabe abgeschlossen.";
         if (text.Contains("iso")) return "ISO-Datei wird erstellt.";
         if (text.Contains("menü") || text.Contains("menu")) return "Menüs werden erstellt.";

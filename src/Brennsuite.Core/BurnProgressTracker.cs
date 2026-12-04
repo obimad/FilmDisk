@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Brennsuite.Core;
 
 /// <summary>IMAPI's LastWrittenLba remains at the end during verification; it is not a read counter.</summary>
-public sealed class BurnProgressTracker(long imageBytes, Func<DateTimeOffset>? clock = null)
+public sealed class BurnProgressTracker(long imageBytes, Func<DateTimeOffset>? clock = null, BurnVerificationMode verification = BurnVerificationMode.Quick)
 {
     private readonly Func<DateTimeOffset> _clock = clock ?? (() => DateTimeOffset.UtcNow);
     private DateTimeOffset? _verificationStarted;
@@ -22,7 +22,8 @@ public sealed class BurnProgressTracker(long imageBytes, Func<DateTimeOffset>? c
         {
             _verificationStarted ??= _clock();
             var elapsed = TimeSpan.FromSeconds(Math.Max(0, (_clock() - _verificationStarted.Value).TotalSeconds));
-            detail = $" · vollständige Leseprüfung seit {elapsed:hh\\:mm\\:ss} · Windows meldet keinen Lesefortschritt";
+            var kind = verification == BurnVerificationMode.Full ? "vollständige Leseprüfung" : "Schnellprüfung (Stichprobe)";
+            detail = $" · {kind} seit {elapsed:hh\\:mm\\:ss} · Windows meldet keinen Lesefortschritt";
         }
         else if (phase == "writing" && data.TryGetProperty("bytesDone", out var bytes)) detail = $" · {bytes.GetInt64() / 1e9:0.00} / {imageBytes / 1e9:0.00} GB";
         return new(_last, label + detail) { Indeterminate = phase == "verifying", StagePercent = phase == "writing" ? fraction * 100 : null };

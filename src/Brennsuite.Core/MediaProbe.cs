@@ -34,7 +34,7 @@ public sealed class MediaProbe(ToolPaths tools)
         i.HasDynamicHdr = json.Contains("DOVI",StringComparison.OrdinalIgnoreCase) || json.Contains("Dolby Vision",StringComparison.OrdinalIgnoreCase) || json.Contains("HDR10+",StringComparison.OrdinalIgnoreCase);
         if (deep)
         {
-            var scanClock=System.Diagnostics.Stopwatch.StartNew();var lastReport=TimeSpan.MinValue;
+            var scanClock=System.Diagnostics.Stopwatch.StartNew();var lastReport=TimeSpan.FromSeconds(-1);
             progress?.Report(new(0,"Bildprüfung",0,i.DurationSeconds));
             var pts=new List<double>();double first=double.NaN,last=0;
             await ProcessRunner.RunAsync(tools.Ffprobe,["-v","error","-select_streams","v:0","-show_frames","-show_entries","frame=key_frame,best_effort_timestamp_time,pict_type:frame_side_data=side_data_type","-of","compact",path],ct,line=>

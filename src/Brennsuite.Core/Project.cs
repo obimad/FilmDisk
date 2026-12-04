@@ -151,6 +151,7 @@ public sealed class MenuElement
 
 public sealed class OutputRequest
 {
+    public BurnVerificationMode Verification { get; set; } = BurnVerificationMode.Quick;
     public OutputKind Kind { get; set; } = OutputKind.Iso;
     public string Path { get; set; } = "";
     public string Recorder { get; set; } = "";

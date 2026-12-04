@@ -18,6 +18,7 @@ namespace Brennsuite.App;
 
 public sealed partial class MainWindow : Window
 {
+    private readonly bool _probeBurnersAtStartup;
     private readonly SuiteService _service = new();
     private DiscProject _project = DiscProject.CreateDefault();
     private string? _projectFile;
@@ -63,8 +64,11 @@ public sealed partial class MainWindow : Window
     private string? _callingMenuId;
     private readonly Button _returnToMenu = new() { Content = "Zum Hauptmenü" };
 
-    public MainWindow()
+    public MainWindow() : this(true) { }
+
+    public MainWindow(bool probeBurnersAtStartup)
     {
+        _probeBurnersAtStartup = probeBurnersAtStartup;
         Title = "FilmDisk"; Width = 1550; Height = 940; MinWidth = 1250; MinHeight = 800;
         Icon = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Brennsuite;component/Assets/Brennsuite.ico"));
         ApplyDefaultFolders();
@@ -73,7 +77,7 @@ public sealed partial class MainWindow : Window
         InstallStyles();
         _menuLoopTimer.Tick += (_, _) => CheckMenuLoops();
         BuildWindow();
-        Loaded += async (_, _) => { MetalTheme.Apply(this, _userSettings.SurfaceTheme); ResetProject(); await LoadArchive(); await DetectHardware(); };
+        Loaded += async (_, _) => { MetalTheme.Apply(this, _userSettings.SurfaceTheme); ResetProject(); if (_probeBurnersAtStartup) await LoadArchive(); await DetectEncodingHardware(_probeBurnersAtStartup); };
         Closing += OnClosing;
         PreviewKeyDown += OnWindowKey;
     }
@@ -243,7 +247,7 @@ public sealed partial class MainWindow : Window
         if (_loading) return;
         _dirty = true; UpdateTitle();
     }
-    private void UpdateTitle() => Title = $"{(_dirty ? "● " : "")}{_project.Name} – FilmDisk";
+    private void UpdateTitle() => Title = $"{(_dirty ? "● " : "")}{_project.Name} – FilmDisk{(_probeBurnersAtStartup ? "" : " · ISO-Start")}";
 
     private async Task<bool> SaveProject(bool saveAs = false, bool exportPreparation = false)
     {
@@ -527,6 +531,7 @@ public sealed partial class MainWindow : Window
         if (_output.Kind == OutputKind.Burn)
         {
             CompactChoice(panel, "Brenner", _recorders.Select(x => new Option(x, x)), _output.Recorder, value => _output.Recorder = (string)value);
+            BurnVerificationChoice(panel, compact: true);
             Note(panel, _recorders.Length == 0 ? "Kein Brenner gefunden. ISO und Disc-Ordner bleiben verfügbar." : "Bitte einen leeren, beschreibbaren Rohling einlegen.");
         }
     }
@@ -546,10 +551,19 @@ public sealed partial class MainWindow : Window
         OutputProperties();
     }
 
-    private async Task DetectHardware()
+    private Task DetectHardware() => DetectEncodingHardware(true);
+
+    private async Task DetectEncodingHardware(bool queryBurners)
     {
         _hardware.Text = "Hardware wird geprüft…";
-        try { await _service.DetectHardwareAsync(); _recorders = await _service.GetRecordersAsync(); if (_output.Recorder.Length == 0) _output.Recorder = _recorders.FirstOrDefault() ?? ""; UpdateHardwareText(); OutputProperties(); await RefreshBurners(); }
+        try
+        {
+            await _service.DetectHardwareAsync();
+            if (queryBurners) { _recorders = await _service.GetRecordersAsync(); if (_output.Recorder.Length == 0) _output.Recorder = _recorders.FirstOrDefault() ?? ""; }
+            UpdateHardwareText(); OutputProperties();
+            if (queryBurners) await RefreshBurners();
+            else _hardware.Text = "ISO-Start · keine automatische Brennerabfrage. Brenner erst bei Bedarf über „Hardware prüfen“ suchen.";
+        }
         catch (Exception ex) { _hardware.Text = "Hardwareprüfung derzeit nicht verfügbar. ISO-Ausgabe bleibt möglich."; AppendOutputLog("Hardwareprüfung: " + ex.Message); }
     }
     private void UpdateHardwareText()
@@ -589,7 +603,7 @@ public sealed partial class MainWindow : Window
             }
         }
         if (!await SaveProject(exportPreparation: true)) return;
-        if (_output.Kind == OutputKind.Burn && MessageBox.Show(this, "Disc jetzt auf den eingelegten Rohling brennen?", "Brennvorgang starten", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (_output.Kind == OutputKind.Burn && MessageBox.Show(this, $"Disc jetzt auf den eingelegten Rohling brennen?\n\nPrüfung: {BurnVerification.Label(_output.Verification)}", "Brennvorgang starten", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         _output.Overwrite = false;
         if (File.Exists(_output.Path))
         {
@@ -606,8 +620,9 @@ public sealed partial class MainWindow : Window
         {
             using var progress = OutputProgress();
             await _service.ExportAsync(_project, _output, folder => MenuRenderer.RenderAsync(_project, folder), progress, _job.Token,RequestBurnMediaAsync);
-            progress.Flush(); _progress.Value = 100; _totalStatus.Text = "Gesamtfortschritt · 100 %"; EndStageProgress("Phase abgeschlossen · 100 %", true); _status.Text = "Ausgabe erfolgreich erstellt."; _boundedOutputLog.Append("Ausgabe erfolgreich erstellt: " + _output.Path); _log.Text = _boundedOutputLog.ToString(); await LoadArchive();
-            MessageBox.Show(this, "Die Disc-Ausgabe wurde erfolgreich erstellt.\n" + _output.Path, "FilmDisk", MessageBoxButton.OK, MessageBoxImage.Information);
+            progress.Flush(); _progress.Value = 100; _totalStatus.Text = "Gesamtfortschritt · 100 %"; EndStageProgress("Phase abgeschlossen · 100 %", true); _status.Text = "Ausgabe erfolgreich erstellt."; _boundedOutputLog.Append("Ausgabe erfolgreich erstellt: " + _output.Path); _log.Text = _boundedOutputLog.ToString(); if (_probeBurnersAtStartup) await LoadArchive();
+            var outcome = _output.Kind == OutputKind.Burn ? BurnVerification.Completion(_output.Verification) : "Die Disc-Ausgabe wurde erfolgreich erstellt.";
+            MessageBox.Show(this, outcome + "\n" + _output.Path, "FilmDisk", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (OperationCanceledException) { EndStageProgress("Phase abgebrochen."); _status.Text = "Export abgebrochen."; _boundedOutputLog.Append("Vom Benutzer abgebrochen."); _log.Text = _boundedOutputLog.ToString(); }
         catch (Exception ex) { EndStageProgress("Phase beendet · Fehler"); _status.Text = "Export fehlgeschlagen."; _boundedOutputLog.Append("FEHLER: " + ex.Message); _log.Text = _boundedOutputLog.ToString(); Error(ex); }

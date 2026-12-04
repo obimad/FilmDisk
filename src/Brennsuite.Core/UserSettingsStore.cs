@@ -4,6 +4,7 @@ namespace Brennsuite.Core;
 
 public sealed class UserSettings
 {
+    public BurnVerificationMode BurnVerification {get;set;}=BurnVerificationMode.Quick;
     public string SurfaceTheme {get;set;}="NightBlue";
     public string DefaultOutputFolder {get;set;}=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Brennsuite","Exporte");
     public string DefaultWorkFolder {get;set;}=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Brennsuite","Disc-Dateien");

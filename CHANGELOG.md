@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.3.1
+
+- Drei Brennprüfstufen: Schnellprüfung (Stichprobe) als Vorgabe, vollständige Datenprüfung und keine Datenprüfung. Auswahl in beiden Brennwegen, lokal gespeichert und im Ergebnis eindeutig benannt.
+- Native Prüfstufe vor Gerätezugriff validieren und ausdrücklich an IMAPI übergeben. Keine automatische Rückstufung oder Wiederholung.
+- Zeitüberlauf beim ersten Fortschrittsbericht der Video-Vollanalyse behoben. Parserfehler schließen jetzt ihren Kindprozess, statt dessen Ausgabe blockieren zu lassen.
+- Getrennter ISO-Start ohne automatische Brenner-/Archivabfrage für parallele Arbeit mit anderer Brennsoftware. Kein automatischer Eingriff in laufende Aufträge.
+
 ## 0.3.0
 
 - Eigener Bereich „02 Kapitel“ zwischen Medien und Menügestaltung: Filmvorschau, Play/Pause, Zeitleiste, Zeitansprung, Bildschritte und Kapitelmarken direkt am Bild.

@@ -32,6 +32,7 @@ internal static class Program
                 Assert((bool)Field(window, "_dirty"), "Texteingabe markiert Projekt als ungespeichert");
                 EditorChecks.Run(Assert);
                 ChapterChecks.Run(Assert);
+                BurnVerificationChecks.Run(Assert);
                 Assert(project.RenderEngine == RenderEngine.Automatic, "Neue Projekte verwenden die Render-Automatik");
                 project.RenderEngine = RenderEngine.Nvidia; Invoke(window, "ApplyLoadedRenderEnginePreference");
                 Assert(project.RenderEngine == RenderEngine.Automatic && (bool)Field(window, "_dirty") && ((TextBlock)Field(window, "_status")).Text.Contains("NVIDIA-Vorgabe"), "Geladene NVIDIA-Vorgabe wird sichtbar und als Änderung auf Automatisch migriert");

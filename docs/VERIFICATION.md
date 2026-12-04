@@ -1,5 +1,17 @@
 # Prüfstand – 04.12.2026
 
+## Version 0.3.1 – Prüfstufen und Intro-Analyse
+
+Während dieser Umsetzung war der Brenner laut Nutzer mit Nero belegt. Es erfolgte keinerlei Enumeration, Abfrage, optischer Lesezugriff, Brennung oder sonstige Gerätebedienung. Tests nutzten ausschließlich lokale Quelldateien, simulierte Medienzustände und reine Optionsdiagnose des nativen Helpers.
+
+Core-Tests: Schnellprüfung als Vorgabe auch bei alten Einstellungen ohne neues Feld, Serialisierung aller drei Stufen, ausdrückliche Helper-Argumente, Ablehnung ungültiger Stufen und unterschiedliche Ergebnis-/Fortschrittstexte. STA-Tests ohne Anzeigen/Laden von MainWindow prüfen die gemeinsame Auswahl in ISO-Brennmodul und direktem Export, Speicherung über einen simulierten Speicherpfad, Hilfetexte und ISO-Ausgabe ohne Prüfauswahl. Native Optionsdiagnose prüft IMAPI-Werte 0/1/2, das alte --verify als Vollprüfung und Ablehnung fehlender, doppelter sowie widersprüchlicher Optionen. Diese Diagnose erzeugt keinen Recorder. Die Zuweisung an IBurnVerification wurde kompiliert und im Quellcode geprüft; keine physische Abnahme während Nero läuft.
+
+Zusätzlich meldete der Nutzer eine bei 8,8 % stehende Blu-ray-ISO-Analyse. Nur Prozessmetadaten und lokale Quelldatei untersucht: ffprobe blieb in der Frame-Analyse mit unveränderten Lesezählern stehen. Reproduktion mit kurzer synthetischer Datei zeigte einen TimeSpan-Überlauf im ersten Fortschrittsbericht. Die ausgelöste Ausnahme stoppte das Lesen von stdout, während Task.WhenAll weiter auf den dadurch blockierten Kindprozess wartete. Korrigiert durch begrenzten anfänglichen Zeitwert und Abbruch des zugehörigen Prozesses bei einem Parserfehler. Vorher scheiterten beide Regressionstests; danach bestehen sie einschließlich Nachweis, dass kein verwaister Testprozess bleibt. Die tatsächlich betroffene kurze M2TS-Introdatei wurde separat mit dem korrigierten Analysator vollständig innerhalb weniger Sekunden geprüft. Der laufende Nutzerauftrag und dessen Runtime blieben unverändert.
+
+Der zusätzliche Startparameter --no-burner-probe überspringt automatische Brennererkennung sowie Archiv-Laden beim Start und nach ISO-Export. Encoderprüfung bleibt möglich. Steuerung im Code geprüft, STA-Test hält das entsprechende Fenster absichtlich ungeladen. Kein normaler App-Start mit Geräteerkennung zur Verifikation ausgeführt.
+
+Reproduktion ohne Gerätezugriff: `dotnet run --project tests/Brennsuite.Tests -c Release -- --analysis-regression <lokale-kurze-Testdatei.mp4>`, `dotnet run --project src/Brennsuite.App/Verification -c Release`, `node backend/burn-verification-test.cjs` und `node backend/burn-errors-test.cjs`. Keine --archive-/Brennerparameter an die Core-Tests übergeben. Die ISO-Start-Variante ist für weitere lokale Abnahme vorbereitet; weder erfolgreicher physischer Brennlauf noch behobener Hardware-Timeout werden behauptet.
+
 ## Version 0.3.0 – Kapitelvorschau
 
 Core- und WPF-STA-Tests prüfen Filmwechsel, getrennte Kapitellisten, Sortierung, Bildrundung, Duplikatvermeidung, ungültige Medien, Persistenz, Namen, Menübuttonziele und Exportsperren. Beim Entfernen einer verknüpften Marke wird nach Bestätigung nur deren Filmziel auf Filmstart zurückgesetzt.

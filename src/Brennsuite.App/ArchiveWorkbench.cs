@@ -23,7 +23,6 @@ public sealed partial class MainWindow
     private readonly BoundedJobLog _boundedArchiveLog = new();
     private List<BurnerInfo> _burners = [];
     private string _archiveRecorderId = "";
-    private bool _archiveVerify = true;
     private int _archiveSpeed;
     private CancellationTokenSource? _archiveJob;
 
@@ -91,7 +90,7 @@ public sealed partial class MainWindow
             else Note(panel, $"Medium: {selected.MediaName} · {(selected.IsBlank ? "leer" : "nicht leer / kein beschreibbares Medium")} · frei {selected.FreeBytes / 1e9:0.00} GB");
             Choice(panel, "Geschwindigkeit", new[] { new Option("Automatisch (Laufwerksvorgabe)", 0) }.Concat(selected.Speeds.Distinct().OrderBy(speed => speed).Select(speed => new Option($"{speed * 2048d / 1e6:0.0} MB/s", speed))), _archiveSpeed, value => _archiveSpeed = (int)value);
         }
-        Check(panel, "Gebrannte Daten anschließend überprüfen", _archiveVerify, value => _archiveVerify = value);
+        BurnVerificationChoice(panel);
         Note(panel, "Brennen startet erst nach deiner ausdrücklichen Bestätigung. Es werden ausschließlich ISO-Abbilder auf leere Rohlinge geschrieben.");
         _archiveBurn.IsEnabled = !_busy && artifact is { Kind: "ISO" } && ArtifactExists(artifact) && selected != null;
         _archiveCreateIso.IsEnabled = !_busy && artifact != null && artifact.Kind != "ISO" && ArtifactExists(artifact);
@@ -148,9 +147,9 @@ public sealed partial class MainWindow
     {
         if (_busy || _exportPreparing || _archiveList.SelectedItem is not DiscArtifactInfo { Kind: "ISO" } artifact) return;
         var burner = _burners.FirstOrDefault(item => item.Id == _archiveRecorderId); if (burner == null) return;
-        if (MessageBox.Show(this, $"ISO jetzt auf den eingelegten Rohling schreiben?\n\n{artifact.Name}\n{artifact.Path}\n\nBrenner: {burner.DisplayName}\nÜberprüfung: {(_archiveVerify ? "Ja" : "Nein")}\n\nDie Filme werden dabei nicht neu gerendert.", "Brennvorgang ausdrücklich starten", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-        var verify = _archiveVerify; var speed = _archiveSpeed;
-        await RunArchiveJob("Vorhandenes ISO brennen", async (progress, token) => { await _nativeBurner.BurnIsoAsync(artifact.Path, burner.Id, progress, token, verify, speed,RequestBurnMediaAsync); });
+        if (MessageBox.Show(this, $"ISO jetzt auf den eingelegten Rohling schreiben?\n\n{artifact.Name}\n{artifact.Path}\n\nBrenner: {burner.DisplayName}\nPrüfung: {BurnVerification.Label(_output.Verification)}\n\nDie Filme werden dabei nicht neu gerendert.", "Brennvorgang ausdrücklich starten", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        var verification = _output.Verification; var speed = _archiveSpeed;
+        await RunArchiveJob("Vorhandenes ISO brennen · " + BurnVerification.Label(verification), async (progress, token) => { await _nativeBurner.BurnIsoAsync(artifact.Path, burner.Id, progress, token, verification, speed,RequestBurnMediaAsync); });
     }
 
     private async Task RunArchiveJob(string title, Func<IProgress<JobProgress>, CancellationToken, Task> work)

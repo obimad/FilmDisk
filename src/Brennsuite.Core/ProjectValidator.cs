@@ -51,6 +51,7 @@ public static class ProjectValidator
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(output.Path)) errors.Add("Bitte ein Ausgabeziel wählen.");
         if (output.Kind == OutputKind.Burn && !recorders.Contains(output.Recorder)) errors.Add("Kein passender Brenner ausgewählt.");
+        if (output.Kind == OutputKind.Burn && !Enum.IsDefined(output.Verification)) errors.Add("Ungültige Prüfstufe nach dem Brennen.");
         return errors;
     }
 }

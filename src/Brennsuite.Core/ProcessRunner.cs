@@ -14,18 +14,23 @@ public static class ProcessRunner
         if (environment != null) foreach (var kv in environment) start.Environment[kv.Key] = kv.Value;
         using var process = new Process { StartInfo = start };
         if (!process.Start()) throw new IOException($"{executable} konnte nicht gestartet werden.");
-        using var registration = ct.Register(() => { try { process.Kill(true); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } });
+        using var reading = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var registration = reading.Token.Register(() => { try { process.Kill(true); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } });
         var output = new StringBuilder(); var errors = new StringBuilder();
         async Task Read(StreamReader reader, StringBuilder buffer, bool capture)
         {
-            while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } value)
+            try
             {
-                if (capture) buffer.AppendLine(value);
-                else { buffer.AppendLine(value); if (buffer.Length > 32_000) buffer.Remove(0, buffer.Length - 24_000); }
-                line?.Invoke(value);
+                while (await reader.ReadLineAsync(reading.Token).ConfigureAwait(false) is { } value)
+                {
+                    if (capture) buffer.AppendLine(value);
+                    else { buffer.AppendLine(value); if (buffer.Length > 32_000) buffer.Remove(0, buffer.Length - 24_000); }
+                    line?.Invoke(value);
+                }
             }
+            catch { reading.Cancel(); throw; }
         }
-        await Task.WhenAll(Read(process.StandardOutput, output, captureOutput), Read(process.StandardError, errors, false), process.WaitForExitAsync(ct)).ConfigureAwait(false);
+        await Task.WhenAll(Read(process.StandardOutput, output, captureOutput), Read(process.StandardError, errors, false), process.WaitForExitAsync(reading.Token)).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         if (process.ExitCode != 0) throw new IOException($"{System.IO.Path.GetFileName(executable)} (Exit {process.ExitCode}):\n{errors}\n{output.ToString()[..Math.Min(output.Length, 2000)]}");
         return output.ToString();
