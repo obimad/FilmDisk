@@ -8,6 +8,10 @@ Die gemeinsamen Brennvorbereitungen ordnen Auswurf/Einlegedialog/erneute Prüfun
 
 Regression zuerst fehlgeschlagen, danach 105 Core-Prüfungen und 60 native Adapter-/Medienzustands-/Abbruchgate-Prüfungen bestanden. Reproduzierter Ablauf: Geräteabfrage → Auswurf des ausgewählten Laufwerks → Einlegedialog → erneute Geräteabfrage → ISO-Prüfung. Bereitschaft, vorhandener passender Rohling, manueller Auswurf bei Fehler und unveränderte Auswahl bleiben durch die vorhandenen Tests abgesichert. Kein physischer Auswurf oder sonstiger optischer Gerätezugriff in diesem Arbeitslauf.
 
+Das separate Paket 0.3.8 wurde aus Quellstand `a5262d3` gebaut. Erneut bestanden: 105 Core-, 182 WPF-, 60 native Adapter-/Medienzustands-, 71 DVD-DL-Protokoll- und 23 Abschlussprüfungen, außerdem Fehlercode-/Argument-, DVD-Sicherheits-/Layer-/Menüregressionen. Paket-Binärhashes stimmen mit geprüften Release-Ausgaben überein. Claude Opus 5.5 prüfte den neuen Medienabfrage-/Vorbereitungspfad ausschließlich lesend und fand keinen Blocker. Die tatsächliche Schubladenbewegung und die vom konkreten leeren Laufwerk gelieferten Antworten bleiben physisch unbeobachtet.
+
+Hinweise aus dem Review: Medienabfragen während einer fremden Brennung weiterhin vermeiden und den ISO-Start ohne Brennerabfrage nutzen. Kurz nach Einlegen kann ein noch nicht vollständig erkanntes Medium eine erneute Prüfung erfordern. Alte/vermischt installierte Module werden weiter vor Schreibbeginn abgewiesen. Vorhandene ISO-Dateien müssen für diese Änderung nicht neu erzeugt werden.
+
 ## Version 0.3.7 – DVD-DL-Kontrollen ohne neuen Rohling
 
 Testgetrieben ergänzt: alte Fähigkeiten/Teilquittungen, fehlender Adapter-Testbefehl und falsche Reihenfolge der Geschwindigkeitssteuerung wurden zuerst als Fehler reproduziert. Danach bestanden 71 native Protokollprüfungen, 50 Prüfungen der tatsächlich verwendeten portablen Adapterfunktionen, 23 Abschluss-/Bereinigungsprüfungen sowie die nativen Fehlercode- und Argumentprüfungen. Zusätzlich: 103 Core- und 182 WPF-Prüfungen sowie DVD-Sicherheits-, Layer- und Menüregressionen.

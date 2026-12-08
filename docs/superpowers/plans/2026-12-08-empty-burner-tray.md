@@ -15,3 +15,7 @@ Vom Nutzer ausdrücklich beauftragter Ablauf: ausgewähltes Laufwerk, bestätigt
 4. Native/Core/WPF-Regressionsprüfungen ohne Hardware ausführen. Separate Distribution 0.3.8 bauen und Paket/Verknüpfungen prüfen; bestehende Versionen behalten. Öffentliche Quellen über den bestehenden sauberen Export aktualisieren.
 
 Keine physische Bestätigung einer Schubladenöffnung aus den Simulationstests ableiten.
+
+## Erledigt
+
+Regressionen rot reproduziert und danach bestanden: 105 Core-, 60 native Adapter-/Medienzustands-, 71 DL-Protokoll-, 23 Abschluss- und 182 WPF-Prüfungen; zusätzliche bestehende Node-Regressionen ebenfalls bestanden. Paket 0.3.8 aus geprüftem öffentlichem Quellstand a5262d3 gebaut und Binärhashes abgeglichen. Separates lesendes Claude-Review ohne Blocker; echte Schubladenbewegung bleibt ohne Hardwarezugriff unbeobachtet. Bestehende ISO-/Masterdaten unverändert.
