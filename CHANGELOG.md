@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.3.4
+
+- Eigener DVD+R-DL-Brennweg über Windows `IWriteEngine2` statt automatischer Aufteilung im Formatwriter. Master-Protokoll, ISO-Prüfsumme und nicht nahtlose Zellgrenze werden vorab geprüft; die gesperrte Schreibquelle wird vor Gerätezugriff erneut gehasht.
+- L0-Sektorzahl verbindlich über MMC setzen, vor Schreibstart zurücklesen und nach dem Disc-Abschluss sowohl Recording Information als auch physische Geometrie gegen den Plan prüfen. Keine automatische Halbierung und kein Fallback bei nicht unterstützten Geräten.
+- Pflichtvergleich von Daten rund um den Schichtwechsel, auch bei Prüfstufe Keine. Schnell-/Vollprüfung mit echten gelesenen Datenmengen; unvollständige oder abweichende Daten und Timeouts führen zum Fehler.
+- Beide Brennwege der App verwenden denselben geprüften Plan. Alte Helfer werden vor Brennstart erkannt. Nur leere DVD+R DL; keine DVD-R DL, kein automatisches Löschen. Bestehende Master-ISOs mit gültigem Protokoll können ohne Neurendern verwendet werden.
+- Automatik verwendet die niedrigste vom Laufwerk für den Rohling gemeldete Rate. Unterstützte explizite Geschwindigkeit bleibt erhalten. Abbruch-Ziel des nativen Schreibmotors mit Referenzschutz gegen gleichzeitige Freigabe abgesichert.
+- Automatische Tests und echte ISO-Prüfung sind keine physische Brenn- oder Player-Abnahme. Der erste kontrollierte Prüfbrennlauf bleibt vor Serienkopien erforderlich.
+
 ## 0.3.3
 
 - Regulärer DVD-DL-Master-ISO-Export mit DVD+R-DL-OTP-Planung: vorhandenen Zellanfang im zulässigen Layerfenster wählen, gesamte Videozone gemeinsam auf 16-Sektor-Grenze verschieben und die gewählte Zelle im neuen IFO/BUP als nicht nahtlos kennzeichnen.

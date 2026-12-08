@@ -76,6 +76,7 @@ public sealed partial class MainWindow
         {
             Note(panel, artifact.Name + " · " + artifact.Kind + $"\n{artifact.SizeBytes / 1e9:0.00} GB · geändert {artifact.ModifiedUtc.ToLocalTime():dd.MM.yyyy HH:mm}");
             var path = new TextBox { Text = artifact.Path, IsReadOnly = true, TextWrapping = TextWrapping.Wrap }; panel.Children.Add(path);
+            if(artifact.Kind=="ISO"&&File.Exists(artifact.Path+".dvd-master.json"))Note(panel,DvdSafetyPolicy.DualLayerNotice+" Der Wechselbereich wird auch bei ‚Keine Datenprüfung‘ gelesen.");
             if (!ArtifactExists(artifact)) panel.Children.Add(new TextBlock { Text = "Datei/Ordner nicht mehr vorhanden. Laufwerk verbinden oder den Eintrag mit dem richtigen Pfad erneut importieren.", Foreground = B("#F5C66C"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
             panel.Children.Add(Btn("Speicherort öffnen", () => OpenArtifactFolder(artifact)));
         }

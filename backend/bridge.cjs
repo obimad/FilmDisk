@@ -77,7 +77,6 @@ async function authorDvd(ctx,tools,p,plan,titles,intro,menus,out,work){
 async function main(){
   const job=JSON.parse(fs.readFileSync(process.argv[2],'utf8').replace(/^\uFEFF/,''));
   const p=job.project,output=job.output,work=guardWork(job.work),menuDir=path.resolve(job.menuDir);
-  if(p.Format==='Dvd'&&p.CapacityGb>4.7&&output.Kind==='Burn')assertSingleLayer(p.CapacityGb*1e9);
   if(menuDir!==path.join(work,'menus'))throw Error('Menüordner liegt außerhalb des Jobs.');
   for(const m of p.Media){safeId(m.Id);local(m.Path);}
   for(const page of p.Menus){safeId(page.Id);if(page.BackgroundPath)local(page.BackgroundPath);if(page.AudioPath)local(page.AudioPath);for(const e of page.Elements){safeId(e.Id);if(e.ImagePath)local(e.ImagePath);}}

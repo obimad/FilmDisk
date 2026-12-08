@@ -14,11 +14,17 @@ public sealed class BurnProgressTracker(long imageBytes, Func<DateTimeOffset>? c
         var phase = data.GetProperty("phase").GetString(); var fraction = data.GetProperty("fraction").GetDouble();
         if (!double.IsFinite(fraction)) fraction = 0;
         fraction = Math.Clamp(fraction, 0, 1);
-        var percent = phase switch { "writing" => 2 + fraction * 90, "finalizing" => 93, "verifying" => 96, "completed" => 99, _ => 1 };
+        bool measuredRead = phase == "verifying" && data.TryGetProperty("bytesToVerify",out var totalRead) && totalRead.TryGetInt64(out var readTotal) && readTotal>0;
+        var percent = phase switch { "writing" => 2 + fraction * 90, "finalizing" => 93, "verifying" => measuredRead ? 96 + fraction * 3 : 96, "completed" => 99, _ => 1 };
         _last = Math.Max(_last, percent);
-        var label = phase switch { "preparing" => "ISO und Brenner prüfen", "validating" => "Rohling prüfen", "formatting" => "Rohling vorbereiten", "initializing" => "Brenner vorbereiten", "calibrating" => "Laser kalibrieren", "writing" => "Disc schreiben", "finalizing" => "Disc abschließen", "verifying" => "Gebrannte Daten überprüfen", "completed" => "Brennvorgang abgeschlossen", _ => "Windows-Brennmodul arbeitet" };
+        var label = phase switch { "hashing" => "DVD-Master gegen Änderungen prüfen", "preparing" => "ISO und Brenner prüfen", "validating" => "Rohling prüfen", "formatting" => "Rohling vorbereiten", "initializing" => "Brenner vorbereiten", "calibrating" => "Schichtgrenze setzen / Laser vorbereiten", "writing" => "Disc schreiben", "finalizing" => "Disc abschließen", "verifying" => "Gebrannte Daten überprüfen", "completed" => "Brennvorgang abgeschlossen", _ => "Windows-Brennmodul arbeitet" };
         var detail = "";
-        if (phase == "verifying")
+        if(measuredRead)
+        {
+            var readBytes=data.GetProperty("bytesRead").GetInt64();var readTotalBytes=data.GetProperty("bytesToVerify").GetInt64();
+            detail=$" · {readBytes/1e6:0.0} / {readTotalBytes/1e6:0.0} MB · {fraction:P0}";
+        }
+        else if (phase == "verifying")
         {
             _verificationStarted ??= _clock();
             var elapsed = TimeSpan.FromSeconds(Math.Max(0, (_clock() - _verificationStarted.Value).TotalSeconds));
@@ -26,6 +32,6 @@ public sealed class BurnProgressTracker(long imageBytes, Func<DateTimeOffset>? c
             detail = $" · {kind} seit {elapsed:hh\\:mm\\:ss} · Windows meldet keinen Lesefortschritt";
         }
         else if (phase == "writing" && data.TryGetProperty("bytesDone", out var bytes)) detail = $" · {bytes.GetInt64() / 1e9:0.00} / {imageBytes / 1e9:0.00} GB";
-        return new(_last, label + detail) { Indeterminate = phase == "verifying", StagePercent = phase == "writing" ? fraction * 100 : null };
+        return new(_last, label + detail) { Indeterminate = phase == "verifying" && !measuredRead, StagePercent = phase is "writing" or "hashing" || measuredRead ? fraction * 100 : null };
     }
 }

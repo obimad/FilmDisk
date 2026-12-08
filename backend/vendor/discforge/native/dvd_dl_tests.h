@@ -1,0 +1,71 @@
+#pragma once
+#include "dvd_dl_protocol.h"
+#include <functional>
+
+namespace filmdisk {
+struct TestDlDevice : DvdDlDevice {
+  DvdDlPlan plan{3169776,1635648};
+  uint32_t l0=2086912,profile=0x2b,nwa=0;
+  bool used=false,immutable=false,ignoreSet=false,wrongAfter=false,wrongPhysical=false,badRead=false,shortInfo=false,notClosed=false,cancelBeforeWrite=false;
+  int writes=0,sets=0,sends=0,closed=0;uint64_t compared=0;bool verifiedAfterClose=true,readAfterBoundary=false;
+  std::vector<std::string> events;
+  Bytes get(const Bytes& cdb,uint32_t length,uint32_t=15) override {
+    Bytes b(length);events.push_back("get-"+std::to_string(cdb[0])+"-"+std::to_string(cdb.size()>7?cdb[7]:0));
+    switch(cdb[0]) {
+      case 0x46:b[7]=uint8_t(profile);break;
+      case 0x51:if(shortInfo)return {}; b[2]=writes?(notClosed?1:14):(used?14:0);break;
+      case 0x52:b[7]=1;put32(b,12,nwa);break;
+      case 0xad:
+        if(cdb[7]==0x20){b[1]=10;b[4]=immutable?128:0;put32(b,8,writes&&wrongAfter?1584896:l0);}
+        else {b[0]=8;b[1]=2;b[6]=0x30;put32(b,8,0x30000);put32(b,16,0x30000+(wrongPhysical?1584896:l0)-1);}
+        break;
+      case 0x25:put32(b,0,plan.sectors-1);put32(b,4,2048);break;
+      default:throw std::runtime_error("Unexpected test read opcode");
+    }
+    return b;
+  }
+  void send(const Bytes& cdb,const Bytes& data,uint32_t) override {
+    ++sends;
+    if(cdb[0]==0xbf){require(cdb[7]==0x20&&cdb[9]==12&&data.size()==12&&data[1]==10,"Bad L0 command");++sets;events.push_back("set");if(!ignoreSet)l0=be32(data,8);}
+    else require(cdb[0]==0xb6&&data.size()==28,"Unexpected test send opcode");
+  }
+  void noData(const Bytes& cdb,uint32_t) override {events.push_back("close-"+std::to_string(cdb[2]));if(cdb[0]==0x5b)++closed;else require(cdb[0]==0x35,"Unexpected test no-data opcode");}
+  void writeImage(const DvdDlPlan& p) override {require(l0==p.l0,"Write before L0 confirmed");++writes;events.push_back("write");}
+  void compare(uint32_t lba,uint32_t sectors) override {
+    require(closed==2,"Read before disc finalized");require(lba+sectors<=plan.sectors,"Read past image");
+    require(!(lba<plan.l0&&lba+sectors>plan.l0),"Read submitted across layer switch");
+    if(badRead&&lba>=plan.l0+256)throw std::runtime_error("Injected unreadable sector after switch");
+    if(lba==plan.l0+256)readAfterBoundary=true;compared+=sectors;
+  }
+  void waitReady() override {events.push_back("ready");}
+  void cancelCheck() override {if(cancelBeforeWrite&&sets>0)throw std::runtime_error("cancelled");}
+  void progress(const char*,uint64_t=0,uint64_t=0) override {}
+};
+inline int runDvdDlSelfTests() {
+  int passed=0;
+  auto test=[&](bool ok){require(ok,"Native DVD-DL regression failed");++passed;};
+  auto rejects=[&](std::function<void()> action){bool failed=false;try{action();}catch(const std::runtime_error&){failed=true;}test(failed);};
+  const DvdDlPlan plan{3169776,1635648};
+  {TestDlDevice d;auto r=burnDvdDl(d,plan,0,3324);test(d.sets==1&&d.writes==1&&d.closed==2&&r.l0==1635648&&r.comparedSectors==1024&&d.readAfterBoundary);}
+  {TestDlDevice d;d.ignoreSet=true;rejects([&]{burnDvdDl(d,plan,1,3324);});test(d.writes==0);}
+  {TestDlDevice d;d.wrongAfter=true;rejects([&]{burnDvdDl(d,plan,1,3324);});test(d.compared==0);}
+  {TestDlDevice d;d.wrongPhysical=true;rejects([&]{burnDvdDl(d,plan,1,3324);});test(d.compared==0);}
+  for(auto profile:{0x15,0x1b,0x41}) {TestDlDevice d;d.profile=profile;rejects([&]{burnDvdDl(d,plan,1,3324);});test(d.writes==0&&d.sends==0);}
+  {TestDlDevice d;d.used=true;rejects([&]{burnDvdDl(d,plan,1,3324);});test(d.writes==0&&d.sends==0);}
+  {TestDlDevice d;d.nwa=16;rejects([&]{burnDvdDl(d,plan,1,3324);});test(d.sends==0);}
+  {TestDlDevice d;d.immutable=true;rejects([&]{burnDvdDl(d,plan,1,3324);});test(d.sends==0);}
+  {TestDlDevice d;d.immutable=true;d.l0=plan.l0;auto r=burnDvdDl(d,plan,1,3324);test(d.sets==0&&r.comparedSectors>=1024);}
+  {TestDlDevice d;d.l0=1500000;rejects([&]{burnDvdDl(d,plan,1,3324);});test(d.writes==0);}
+  {TestDlDevice d;d.shortInfo=true;rejects([&]{burnDvdDl(d,plan,1,3324);});test(d.sends==0);}
+  {TestDlDevice d;d.notClosed=true;rejects([&]{burnDvdDl(d,plan,1,3324);});test(d.compared==0);}
+  {TestDlDevice d;d.cancelBeforeWrite=true;rejects([&]{burnDvdDl(d,plan,1,3324);});test(d.writes==0);}
+  {TestDlDevice d;d.badRead=true;rejects([&]{burnDvdDl(d,plan,0,3324);});test(d.writes==1&&d.compared>0);}
+  {TestDlDevice d;auto r=burnDvdDl(d,plan,2,3324);test(r.comparedSectors==plan.sectors&&d.compared==plan.sectors);}
+  for(auto invalid:{DvdDlPlan{3169776,1584895},DvdDlPlan{3169776,1500000},DvdDlPlan{3169775,1635648},DvdDlPlan{5000000,2500000}}) {
+    TestDlDevice d;rejects([&]{burnDvdDl(d,invalid,1,3324);});test(d.events.empty());
+  }
+  {TestDlDevice d;rejects([&]{burnDvdDl(d,plan,3,3324);});test(d.events.empty());}
+  {TestDlDevice d;rejects([&]{burnDvdDl(d,plan,1,0);});test(d.sends==0);}
+  return passed;
+}
+} // namespace filmdisk

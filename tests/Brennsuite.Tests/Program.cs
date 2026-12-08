@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using Brennsuite.Core;
 if (args is ["--callback-child"]) { Console.WriteLine(Environment.ProcessId); for (var index = 0; index < 100_000; index++) Console.WriteLine("callback-child-data"); return; }
 var failures = new List<string>();
@@ -15,6 +16,14 @@ Check("Vollprüfung besitzt eine ausdrückliche Anzeige ohne vorgetäuschten Les
 BurnProgressChecks.Run(Check);
 BurnVerificationChecks.Run(Check);
 DvdSafetyChecks.Run(Check);
+DvdBurnPlanChecks.Run(Check);
+if(args is ["--dvd-dl-plan",var dvdMaster])
+{
+    var plan=await DvdSafetyPolicy.ValidateImageAsync(dvdMaster,new Progress<JobProgress>());
+    Check("Tatsächliche Master-ISO liefert den geprüften DVD-DL-Brennplan",plan!=null&&plan.Arguments(new FileInfo(dvdMaster).Length).Length==4);
+    using var metadata=JsonDocument.Parse(await File.ReadAllTextAsync(dvdMaster+".dvd-master.json"));
+    Check("Sektorzahl und Prüfsumme überstehen Node-Core-Übergabe unverändert",plan?.L0Sectors==metadata.RootElement.GetProperty("l0Sectors").GetInt64()&&plan.Sha256==metadata.RootElement.GetProperty("sha256").GetString());
+}
 if (args is ["--dvd-safety", var acceptedDvd, var rejectedDvd])
 {
     var fileProgress = new Progress<JobProgress>();

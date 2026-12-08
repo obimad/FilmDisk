@@ -20,7 +20,7 @@ internal static class Program
             try
             {
                 if (args is ["--chapter-preview", var source]) { await ChapterPreviewChecks.Run(source, Assert); exit = 0; return; }
-                var window = new MainWindow();
+                var window = new MainWindow(false);
                 Invoke(window, "ResetProject");
                 var project = (DiscProject)Field(window, "_project");
                 var page = project.Menus[0]; var element = page.Elements[0];

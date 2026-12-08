@@ -528,7 +528,7 @@ public sealed partial class MainWindow : Window
         Check(panel, "Startintro gegen Überspringen sperren", _project.LockIntro, value => { _project.LockIntro = value; Dirty(); }); ((CheckBox)panel.Children[^1]).Margin = new Thickness(0, 3, 0, 6);
         CompactChoice(panel, "Ausgabe", new[] { new Option("ISO-Image (ohne Laufwerk)", OutputKind.Iso), new Option("Disc-Ordner", OutputKind.Folder), new Option("Auf Rohling brennen", OutputKind.Burn) }, _output.Kind, value => { _output.Kind = (OutputKind)value; _output.Path = Path.Combine(_project.OutputFolder, SafeName(_project.Name) + (_output.Kind == OutputKind.Folder ? "-Disc" : ".iso")); OutputProperties(); });
         if (_project.Format == DiscFormat.Dvd && _project.CapacityGb > 4.7)
-            Note(panel, _output.Kind == OutputKind.Folder ? "DVD-DL: Disc-Ordner nur für externes Layer-Break-Mastering. Noch keine Freigabe für physische Player." : _output.Kind == OutputKind.Iso ? "DVD+R-DL: Master-ISO mit geplantem Layer-Break und Master-Protokoll. Physische Player-Abnahme steht aus; direktes Brennen bleibt gesperrt." : DvdSafetyPolicy.DualLayerNotice);
+            Note(panel, _output.Kind == OutputKind.Folder ? "DVD-DL: Zum Brennen mit fester Schichtgrenze zuerst einen Master als ISO erstellen." : DvdSafetyPolicy.DualLayerNotice);
         FolderField(panel, "ISO-/Ausgabeordner", false); FolderField(panel, "Disc-/Arbeitsdateien", true); OutputFileField(panel);
         if (_output.Kind == OutputKind.Burn)
         {

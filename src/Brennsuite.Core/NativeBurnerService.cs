@@ -45,7 +45,15 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
         var verificationArguments = BurnVerification.Arguments(verification);
         var image=await new ExistingDiscService().InspectAsync(isoPath,cancellationToken);
         if(image.Kind!="ISO")throw new InvalidOperationException("Zum Brennen eine ISO-Datei auswählen.");
-        await DvdSafetyPolicy.ValidateImageAsync(image.Path,progress,cancellationToken);
+        await using var imageLock=new FileStream(image.Path,FileMode.Open,FileAccess.Read,FileShare.Read);
+        if(imageLock.Length!=image.SizeBytes)throw new IOException("Das ISO wurde während der Vorbereitung verändert. Bitte erneut auswählen.");
+        var dvdPlan=await DvdSafetyPolicy.ValidateImageAsync(image.Path,progress,cancellationToken);
+        if(dvdPlan!=null)
+        {
+            var capabilities=await ProcessRunner.RunAsync(_helper,["dvd-dl-capabilities"],cancellationToken);
+            using var capability=JsonDocument.Parse(capabilities);
+            if(!SupportsDvdDl(capability.RootElement))throw new IOException("Das installierte Brennmodul unterstützt keine verbindliche DVD-DL-Schichtgrenze. FilmDisk vollständig aktualisieren; kein Brennstart.");
+        }
         BurnerInfo device;
         if(requestMedia!=null)device=await BurnMediaPreparation.PrepareAsync(this,recorderId,image.SizeBytes,requestMedia,progress,cancellationToken);
         else device=(await GetBurnersAsync(cancellationToken)).FirstOrDefault(b=>BurnMediaPreparation.Matches(b,recorderId))??throw new IOException("Der ausgewählte Brenner ist nicht angeschlossen.");
@@ -53,6 +61,7 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
         if(device.FreeBytes>0&&device.FreeBytes<image.SizeBytes)throw new IOException("Das ISO-Abbild passt nicht auf den eingelegten Rohling.");
         cancellationToken.ThrowIfCancellationRequested();
         var args=new List<string>{"burn",image.Path,device.Id,"--no-eject"};args.AddRange(verificationArguments);if(speed>0)args.AddRange(["--speed-sectors",speed.ToString()]);
+        if(dvdPlan!=null)args.AddRange(dvdPlan.Arguments(imageLock.Length));
         using var diagnostic = new BurnDiagnosticLog();
         diagnostic.Write($"ISO={image.Path}; bytes={image.SizeBytes}; recorder={device.Id}; verification={verification}; speedSectors={speed}");
         var start=new ProcessStartInfo(_helper){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};foreach(var arg in args)start.ArgumentList.Add(arg);
@@ -63,7 +72,7 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
             try{process.StandardInput.WriteLine("cancel");process.StandardInput.Flush();}catch(IOException){}
             _=Task.Run(async()=>{await Task.Delay(30000);try{if(!process.HasExited)process.Kill(true);}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}});
         });
-        string? failure=null;bool done=false;double last=0;
+        string? failure=null;bool done=false,layerConfirmed=false;double last=0;
         var burnProgress = new BurnProgressTracker(image.SizeBytes, verification: verification); JobProgress? currentProgress = null;
         var errors=process.StandardError.ReadToEndAsync();
         while(await process.StandardOutput.ReadLineAsync().ConfigureAwait(false) is {} line)
@@ -71,7 +80,7 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
             diagnostic.Write(line);
             using var doc=JsonDocument.Parse(line);var e=doc.RootElement;var type=e.GetProperty("type").GetString();
             if(type=="error")failure=(e.GetProperty("message").GetString()??"")+(e.TryGetProperty("code",out var code)?" · "+code.GetString():"");
-            if(type=="done")done=true;
+            if(type=="done"){done=true;layerConfirmed=dvdPlan?.Confirms(e,verification)??true;}
             if(type=="progress")
             {
                 currentProgress = burnProgress.Read(e); last = currentProgress.Percent;
@@ -81,9 +90,14 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
         }
         await process.WaitForExitAsync();var stderr=await errors;cancellationToken.ThrowIfCancellationRequested();
         diagnostic.Write($"exit={process.ExitCode}; confirmedDone={done}; stderr={stderr}");
+        if(dvdPlan!=null&&done&&!layerConfirmed)failure??="DVD-DL: Schichtgrenze und Wechselbereich wurden vom Brennmodul nicht verbindlich bestätigt. Disc nicht verwenden.";
         if(process.ExitCode!=0||failure!=null||!done)throw new IOException("Brennen fehlgeschlagen: "+(failure??stderr)
             + (currentProgress == null ? "" : "\nLetzter gemeldeter Schritt: " + currentProgress.Message)
             + (diagnostic.FilePath == null ? "" : "\nBrennprotokoll: " + diagnostic.FilePath));
-        progress.Report(new(100,BurnVerification.Completion(verification)));
+        progress.Report(new(100,dvdPlan==null?BurnVerification.Completion(verification):$"DVD+R DL geschrieben · Schichtgrenze {dvdPlan.L0Sectors:N0} Sektoren und Wechselbereich geprüft. "+(verification==BurnVerificationMode.Full?"Vollständiger Datenvergleich erfolgreich.":"Player-Prüfung vor Serienkopien erforderlich.")));
     }
+    public static bool SupportsDvdDl(JsonElement value)=>value.TryGetProperty("type",out var kind)&&kind.GetString()=="dvd-dl-capabilities"
+        &&value.TryGetProperty("protocol",out var protocol)&&protocol.ValueKind==JsonValueKind.Number&&protocol.TryGetInt32(out var number)&&number==1
+        &&value.TryGetProperty("fixedLayerBreak",out var fixedLayer)&&fixedLayer.ValueKind==JsonValueKind.True
+        &&value.TryGetProperty("writeEngine",out var engine)&&engine.ValueKind==JsonValueKind.True;
 }

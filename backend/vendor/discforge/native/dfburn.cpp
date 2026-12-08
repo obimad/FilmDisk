@@ -10,6 +10,7 @@
 #define UNICODE
 #define _UNICODE
 #define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
 #include <windows.h>
 #include <ole2.h>
 #include <oleauto.h>
@@ -20,6 +21,9 @@
 #include <stdio.h>
 #include <string>
 #include <vector>
+#include <cctype>
+#include <mutex>
+#include "dvd_dl_tests.h"
 
 static const GUID FilmDiskBurnEvents = {0x2735413C, 0x7F64, 0x5B0F, {0x8F, 0x00, 0x5D, 0x77, 0xAF, 0xBE, 0x26, 0x1E}};
 static const GUID FilmDiskEraseEvents = {0x2735413A, 0x7F64, 0x5B0F, {0x8F, 0x00, 0x5D, 0x77, 0xAF, 0xBE, 0x26, 0x1E}};
@@ -234,6 +238,15 @@ static Disp openRecorder(const std::wstring &idOrIndex) {
   for (wchar_t c : id) if (c < L'0' || c > L'9') numeric = false;
   if (id.empty()) id = ids[0];
   else if (numeric) { size_t k = _wtoi(id.c_str()); if (k >= ids.size()) fail(E_INVALIDARG, "", "That burner is no longer connected."); id = ids[k]; }
+  else if((id.size()==2||id.size()==3)&&id[1]==L':') {
+    auto wanted=(wchar_t)towupper(id[0]);
+    for(auto& candidate:ids) {
+      auto probe=Disp::create(L"IMAPI2.MsftDiscRecorder2");auto value=vStr(candidate.c_str());probe.call(L"InitializeDiscRecorder",{value});VariantClear(&value);
+      auto paths=probe.get(L"VolumePathNames");auto names=safeArrayStrings(paths);VariantClear(&paths);
+      for(auto& path:names)if(path.size()>=2&&path[1]==':'&&towupper((wchar_t)path[0])==wanted)return probe;
+    }
+    fail(E_INVALIDARG,"","Das ausgewaehlte optische Laufwerk wurde nicht gefunden.");
+  }
   Disp rec = Disp::create(L"IMAPI2.MsftDiscRecorder2");
   VARIANT a = vStr(id.c_str());
   rec.call(L"InitializeDiscRecorder", {a});
@@ -371,7 +384,10 @@ static DWORD advise(const Disp &src, Sink *sink, IConnectionPoint **cpOut) {
 }
 
 // ------------------------------------------------------------------ cancel via stdin
-static Disp *g_cancelTarget = nullptr;
+static Disp g_cancelTarget;
+static std::mutex g_cancelMutex;
+static void setCancelTarget(const Disp* target) {std::lock_guard<std::mutex> guard(g_cancelMutex);g_cancelTarget=target?*target:Disp();}
+static Disp cancelTarget() {std::lock_guard<std::mutex> guard(g_cancelMutex);return g_cancelTarget;}
 static volatile LONG g_cancelled = 0;
 static DWORD WINAPI stdinWatcher(LPVOID) {
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -383,7 +399,7 @@ static DWORD WINAPI stdinWatcher(LPVOID) {
     if (acc.find("cancel") != std::string::npos) {
       InterlockedExchange(&g_cancelled, 1);
       emit("{\"type\":\"log\",\"message\":\"Cancelling...\"}");
-      try { if (g_cancelTarget) g_cancelTarget->call(L"CancelWrite"); } catch (ComError &) {}
+      try { auto target=cancelTarget();if(target.p)target.call(L"CancelWrite"); } catch (ComError &) {}
       break;
     }
   }
@@ -419,6 +435,40 @@ static IMAPI_BURN_VERIFICATION_LEVEL verificationOption(int argc, wchar_t **argv
   return result;
 }
 
+#include "dvd_dl_windows.h"
+
+static uint32_t dvdNumber(const std::string& value) {
+  if(value.empty()||value.size()>10||!std::all_of(value.begin(),value.end(),[](char c){return c>='0'&&c<='9';}))fail(E_INVALIDARG,"DVD-DL","Ungueltige DVD-DL-Sektorzahl.");
+  auto n=strtoull(value.c_str(),nullptr,10);if(n>UINT32_MAX)fail(E_INVALIDARG,"DVD-DL","DVD-DL-Sektorzahl zu gross.");return (uint32_t)n;
+}
+struct DvdBurnOptions { bool present=false;filmdisk::DvdDlPlan plan{};std::string sha; };
+static DvdBurnOptions dvdOptions(int argc,wchar_t** argv,uint64_t size) {
+  DvdBurnOptions options;int layers=0,hashes=0;
+  for(int n=2;n<argc;++n){if(!wcscmp(argv[n],L"--dvd-l0-sectors"))++layers;if(!wcscmp(argv[n],L"--expected-sha256"))++hashes;}
+  if(!layers&&!hashes)return options;
+  if(layers!=1||hashes!=1)fail(E_INVALIDARG,"DVD-DL","Genau eine Schichtgrenze und eine Master-Pruefsumme sind erforderlich.");
+  auto l0=dvdNumber(argVal(argc,argv,L"--dvd-l0-sectors"));options.sha=argVal(argc,argv,L"--expected-sha256");
+  if(options.sha.size()!=64||!std::all_of(options.sha.begin(),options.sha.end(),[](unsigned char c){return std::isxdigit(c)!=0;}))fail(E_INVALIDARG,"DVD-DL","Ungueltige Master-Pruefsumme.");
+  std::transform(options.sha.begin(),options.sha.end(),options.sha.begin(),[](unsigned char c){return (char)std::tolower(c);});
+  if(size/2048>UINT32_MAX)fail(E_INVALIDARG,"DVD-DL","DVD-DL-Abbild zu gross.");options.plan={(uint32_t)(size/2048),l0};options.plan.validate();options.present=true;return options;
+}
+static int burnDvdDlImage(const Disp& rec,const Disp& format,IStream* stream,const DvdBurnOptions& options,int argc,wchar_t** argv,int verification) {
+  std::vector<uint32_t> speeds;auto value=format.get(L"SupportedWriteSpeeds");auto strings=safeArrayStrings(value);VariantClear(&value);
+  for(auto& text:strings){auto rate=strtoll(text.c_str(),nullptr,10);if(rate>0&&rate<65536)speeds.push_back((uint32_t)rate);}
+  if(speeds.empty())fail(E_FAIL,"DVD-DL","Der Brenner meldet keine unterstuetzte Schreibgeschwindigkeit.");
+  auto speed=*std::min_element(speeds.begin(),speeds.end());auto chosen=argVal(argc,argv,L"--speed-sectors");
+  if(!chosen.empty())speed=dvdNumber(chosen);
+  else if(hasFlag(argc,argv,L"--speed"))fail(E_INVALIDARG,"DVD-DL","DVD-DL: Eine gemeldete Geschwindigkeit in Sektoren pro Sekunde waehlen.");
+  if(std::find(speeds.begin(),speeds.end(),speed)==speeds.end())fail(E_INVALIDARG,"DVD-DL","Die gewaehlte Geschwindigkeit wird vom Brenner fuer diesen Rohling nicht unterstuetzt.");
+  emit("{\"type\":\"log\",\"message\":"+jstr("DVD+R DL: feste Schichtgrenze "+std::to_string(options.plan.l0)+" Sektoren; Schreibtempo "+std::to_string(speed)+" Sektoren/s. Wechselbereich wird immer geprueft.")+"}");
+  WindowsDvdDlDevice device(rec,stream,(LONG)speed);device.beginBurn();
+  auto receipt=filmdisk::burnDvdDl(device,options.plan,verification,(uint32_t)((uint64_t(speed)*2048+999)/1000));
+  emit("{\"type\":\"layer-break\",\"l0Sectors\":"+std::to_string(receipt.l0)+",\"verified\":true}");
+  emit("{\"type\":\"progress\",\"phase\":\"completed\",\"fraction\":1}");
+  emit("{\"type\":\"done\",\"layerBreakVerified\":true,\"l0Sectors\":"+std::to_string(receipt.l0)+",\"comparedSectors\":"+std::to_string(receipt.comparedSectors)+"}");
+  return 0;
+}
+
 static int cmdBurn(int argc, wchar_t **argv) {
   if (argc < 4) fail(E_INVALIDARG, "", "usage: dfburn burn <image.iso> <burner>");
   const auto verificationLevel = verificationOption(argc, argv);
@@ -428,6 +478,13 @@ static int cmdBurn(int argc, wchar_t **argv) {
   if (!GetFileAttributesExW(iso, GetFileExInfoStandard, &fa)) fail(HRESULT_FROM_WIN32(GetLastError()), "", "The ISO file could not be opened: " + utf8(iso));
   long long size = ((long long)fa.nFileSizeHigh << 32) | fa.nFileSizeLow;
   if (size % 2048) fail(E_INVALIDARG, "", "The ISO file is not a valid disc image (its size is not a multiple of 2048 bytes).");
+  auto options=dvdOptions(argc,argv,size);auto imageStream=openImageStream(iso);
+  STATSTG imageStat={};auto statHr=imageStream->Stat(&imageStat,STATFLAG_NONAME);if(FAILED(statHr))fail(statHr,"ISO-Groesse");
+  if(imageStat.cbSize.QuadPart!=(ULONGLONG)size)fail(E_INVALIDARG,"ISO","Das ISO wurde waehrend der Vorbereitung veraendert.");
+  const bool dvd=isDvdImage(imageStream.get());
+  if(options.present&&!dvd)fail(E_INVALIDARG,"DVD-DL","Der Master ist kein unterstuetztes DVD-Video-Abbild.");
+  if(dvd&&size>4700000000LL&&!options.present)fail(E_INVALIDARG,"DVD-DL","DVD-DL braucht eine gepruefte, feste Schichtgrenze und Master-Pruefsumme. Kein automatischer Brennstart.");
+  if(options.present){CreateThread(nullptr,0,stdinWatcher,nullptr,0,nullptr);if(streamSha256(imageStream.get(),size)!=options.sha)fail(E_INVALIDARG,"DVD-DL","Die gesperrte ISO stimmt nicht mit dem geprueften Master ueberein. Kein Brennstart.");}
 
   Disp rec = openRecorder(argv[3]);
   std::string name = trim(rec.getStr(L"VendorId")) + " " + trim(rec.getStr(L"ProductId"));
@@ -442,7 +499,7 @@ static int cmdBurn(int argc, wchar_t **argv) {
   if (!supported) {
     fail(E_IMAPI_DF2DATA_MEDIA_IS_NOT_SUPPORTED, "", "There is no writable disc in the drive. Insert a blank DVD-R/DVD+R (or BD-R for Blu-ray) and try again.");
   }
-  if (verificationLevel != IMAPI_BURN_VERIFICATION_NONE) {
+  if (!options.present && verificationLevel != IMAPI_BURN_VERIFICATION_NONE) {
     IBurnVerification *verification = nullptr;
     HRESULT verificationHr = fmt.p->QueryInterface(__uuidof(IBurnVerification), (void**)&verification);
     if (FAILED(verificationHr)) fail(verificationHr, "", "The selected burn verification is unavailable on this system.");
@@ -465,6 +522,8 @@ static int cmdBurn(int argc, wchar_t **argv) {
     char m[200]; sprintf(m, "The image (%.2f GB) is larger than the space on the disc (%.2f GB).", size / 1e9, freeB / 1e9);
     fail(E_IMAPI_DF2DATA_STREAM_TOO_LARGE_FOR_CURRENT_MEDIA, "", m);
   }
+  if(options.present)return burnDvdDlImage(rec,fmt,imageStream.get(),options,argc,argv,(int)verificationLevel);
+  if(dvd&&media==IMAPI_MEDIA_TYPE_DVDPLUSR_DUALLAYER)fail(E_INVALIDARG,"DVD-DL","DVD-Video auf DVD+R DL erfordert einen geplanten DVD-DL-Master. Fuer ein kleines Abbild einen einschichtigen Rohling verwenden.");
 
   // Write speed: --speed-sectors N (sectors per second, as reported by "list") or --speed X (multiple of 1x)
   long sectorsPerSec = 0;
@@ -496,20 +555,20 @@ static int cmdBurn(int argc, wchar_t **argv) {
   Sink *sink = new Sink(FilmDiskBurnEvents, false);
   IConnectionPoint *cp = nullptr;
   DWORD cookie = advise(fmt, sink, &cp);
-  g_cancelTarget = &fmt;
+  setCancelTarget(&fmt);
   CreateThread(nullptr, 0, stdinWatcher, nullptr, 0, nullptr);
 
   emit("{\"type\":\"progress\",\"phase\":\"initializing\",\"fraction\":0}");
   try {
     fmt.call(L"Write", {vUnk(stream)});
   } catch (ComError &e) {
-    g_cancelTarget = nullptr;
+    setCancelTarget(nullptr);
     if (cp) { cp->Unadvise(cookie); cp->Release(); }
     sink->Release(); stream->Release();
     if (g_cancelled) fail(0xC0AA0002, "", "Burning was cancelled. The disc is probably unusable.");
     throw;
   }
-  g_cancelTarget = nullptr;
+  setCancelTarget(nullptr);
   if (cp) { cp->Unadvise(cookie); cp->Release(); }
   sink->Release();
   stream->Release();
@@ -561,11 +620,34 @@ int wmain(int argc, wchar_t **argv) {
       const auto level = verificationOption(argc, argv);
       emit("{\"type\":\"verification-option\",\"level\":" + std::to_string((int)level) + "}");
     }
+    else if (!wcscmp(argv[1], L"dvd-dl-self-test")) {
+      auto passed=filmdisk::runDvdDlSelfTests();emit("{\"type\":\"dvd-dl-self-test\",\"passed\":"+std::to_string(passed)+"}");
+    }
+    else if (!wcscmp(argv[1], L"dvd-dl-capabilities")) {
+      auto engine=Disp::create(L"IMAPI2.MsftWriteEngine2");IWriteEngine2* writer=nullptr;auto hr=engine.p->QueryInterface(__uuidof(IWriteEngine2),(void**)&writer);
+      if(FAILED(hr))fail(hr,"DVD-DL Schreibmotor");writer->Release();
+      emit("{\"type\":\"dvd-dl-capabilities\",\"protocol\":1,\"fixedLayerBreak\":true,\"writeEngine\":true,\"noDeviceAccess\":true}");
+    }
+    else if (!wcscmp(argv[1], L"dvd-dl-source-check")) {
+      if(argc<7)fail(E_INVALIDARG,"","usage: dfburn dvd-dl-source-check <iso> --dvd-l0-sectors N --expected-sha256 HASH");
+      auto source=openImageStream(argv[2]);STATSTG info={};auto hr=source->Stat(&info,STATFLAG_NONAME);if(FAILED(hr))fail(hr,"ISO source check");
+      auto options=dvdOptions(argc,argv,info.cbSize.QuadPart);if(!options.present||!isDvdImage(source.get()))fail(E_INVALIDARG,"DVD-DL","Kein gueltiger DVD-DL-Master.");
+      if(streamSha256(source.get(),info.cbSize.QuadPart)!=options.sha)fail(E_INVALIDARG,"DVD-DL","Die ISO-Pruefsumme weicht vom Master ab.");
+      emit("{\"type\":\"dvd-dl-source-check\",\"noDeviceAccess\":true,\"l0Sectors\":"+std::to_string(options.plan.l0)+",\"sha256\":"+jstr(options.sha)+"}");
+    }
+    else if (!wcscmp(argv[1], L"dvd-dl-inspect")) {
+      if(argc!=3)fail(E_INVALIDARG,"","usage: dfburn dvd-dl-inspect <recorder-id|index>");
+      auto rec=openRecorder(argv[2]);WindowsDvdDlDevice device(rec);filmdisk::ensureDvdPlusDl(device);
+      auto l0=filmdisk::recordedLayer0(device),physical=filmdisk::physicalLayer0(device);
+      emit("{\"type\":\"dvd-dl-inspect\",\"readOnly\":true,\"l0Sectors\":"+std::to_string(l0)+",\"physicalL0Sectors\":"+std::to_string(physical)+"}");
+    }
     else fail(E_INVALIDARG, "", "unknown command");
   } catch (ComError &e) {
     char code[16]; sprintf(code, "0x%08X", (unsigned)e.hr);
     emit("{\"type\":\"error\",\"code\":\"" + std::string(code) + "\",\"message\":" + jstr(e.msg) + "}");
     rc = 1;
+  } catch (const std::exception& e) {
+    emit("{\"type\":\"error\",\"code\":\"0x8007000D\",\"message\":"+jstr(e.what())+"}");rc=1;
   }
   CoUninitialize();
   return rc;

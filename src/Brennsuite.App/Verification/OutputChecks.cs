@@ -55,7 +55,7 @@ internal static class OutputChecks
         var currentProject = (DiscProject)Field("_project");
         var capacity = Controls(properties).OfType<ComboBox>().Single(combo => combo.Items.Cast<object>().Any(option => Equals(Value(option), 8.5)));
         capacity.SelectedIndex = 1;
-        assert(currentProject.CapacityGb == 8.5 && Controls(properties).OfType<TextBlock>().Any(text => text.Text.Contains("Master-ISO")), "DVD-DL-Auswahl erklärt vor dem Start Master-ISO und ausstehende Player-Abnahme");
+        assert(currentProject.CapacityGb == 8.5 && Controls(properties).OfType<TextBlock>().Any(text => text.Text.Contains("Master-ISO") && text.Text.Contains("verbindlich") && text.Text.Contains("Prüfling")), "DVD-DL-Auswahl erklärt verbindliche Master-Schichtgrenze und Prüfling vor Serienkopien");
         currentProject.CapacityGb = 4.7; Call("OutputProperties");
         assert(!Controls(properties).OfType<TextBlock>().Any(text => text.Text.Contains("Master-ISO")), "DVD 4,7 GB entfernt die DL-Mastermeldung");
         assert(!Controls(properties).OfType<ComboBox>().Any(combo => combo.Items.Cast<object>().Any(option => Equals(Value(option), "NightBlue"))), "Die Ausgabe enthält keine globale Oberflächenwahl mehr");
