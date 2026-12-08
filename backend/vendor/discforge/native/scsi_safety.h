@@ -1,0 +1,57 @@
+#pragma once
+#include <cstdint>
+#include <vector>
+#include <string>
+#include <stdexcept>
+
+namespace filmdisk {
+struct SenseInfo {
+  bool valid=false,deferred=false,empty=false;uint8_t response=0,key=0,asc=0,ascq=0;
+  std::string raw;
+};
+inline SenseInfo decodeSense(const uint8_t* bytes,size_t size) {
+  SenseInfo s;if(!bytes||!size)return s;
+  static const char hex[]="0123456789ABCDEF";bool zero=true;
+  for(size_t n=0;n<size;++n){s.raw+=hex[bytes[n]>>4];s.raw+=hex[bytes[n]&15];if(bytes[n])zero=false;}
+  if(zero){s.valid=true;s.empty=true;return s;}
+  s.response=bytes[0]&127;s.deferred=s.response==0x71||s.response==0x73;
+  if(s.response==0x70||s.response==0x71) {
+    if(size<14||bytes[7]<6||size<8u+bytes[7])return s;
+    s.key=bytes[2]&15;s.asc=bytes[12];s.ascq=bytes[13];s.valid=true;
+  } else if(s.response==0x72||s.response==0x73) {
+    if(size<8||size<8u+bytes[7])return s;
+    s.key=bytes[1]&15;s.asc=bytes[2];s.ascq=bytes[3];s.valid=true;
+  }
+  return s;
+}
+enum class ReadyState { Ready, Waiting, Attention, Fatal };
+inline ReadyState readiness(bool transportOk,const SenseInfo& s,bool afterWrite) {
+  if(!s.valid||s.deferred)return ReadyState::Fatal;
+  if(transportOk&&s.key<=1)return ReadyState::Ready;
+  if(s.key==6&&(s.asc==0x28||s.asc==0x29))return afterWrite?ReadyState::Fatal:ReadyState::Attention;
+  if(s.key==2&&s.asc==4)return ReadyState::Waiting;
+  return ReadyState::Fatal;
+}
+inline bool retryableFinalization(uint8_t key,uint8_t asc,uint8_t ascq,bool deferred) {
+  return !deferred&&((key==0x0b&&asc==0x4e&&ascq==0)||(key==2&&asc==4&&(ascq==7||ascq==8)));
+}
+inline std::vector<uint8_t> read10Command(uint32_t lba,uint32_t sectors) {
+  if(!sectors||sectors>65535||uint64_t(lba)+sectors>uint64_t(UINT32_MAX)+1)throw std::runtime_error("Invalid READ(10) range");
+  std::vector<uint8_t> b(10);b[0]=0x28;
+  for(int n=0;n<4;++n)b[2+n]=uint8_t(lba>>(24-n*8));b[7]=uint8_t(sectors>>8);b[8]=uint8_t(sectors);return b;
+}
+inline uint32_t currentWriteKBps(const std::vector<uint8_t>& b) {
+  if(b.size()<8)throw std::runtime_error("DVD-DL: MODE SENSE header incomplete");
+  auto declared=size_t((b[0]<<8)|b[1])+2;auto at=size_t(8)+((b[6]<<8)|b[7]);
+  if(declared>b.size()||at+30>declared||(b[at]&0x7f)!=0x2a||b[at+1]<28||at+2+b[at+1]>declared)
+    throw std::runtime_error("DVD-DL: Current Write Speed missing from mode page 2A");
+  auto rate=uint32_t(b[at+28])<<8|b[at+29];
+  if(rate==0||rate==65535)throw std::runtime_error("DVD-DL: No confirmed current write speed");return rate;
+}
+struct WriteProgressWatchdog {
+  uint64_t lastAdvance,lastCount=0,idleLimit;bool fired=false;
+  WriteProgressWatchdog(uint64_t now,uint64_t limit=180000):lastAdvance(now),idleLimit(limit){}
+  void advance(uint64_t now,uint64_t count){if(count>lastCount){lastCount=count;lastAdvance=now;}}
+  bool expired(uint64_t now){if(!fired&&now>=lastAdvance&&now-lastAdvance>=idleLimit){fired=true;return true;}return false;}
+};
+}

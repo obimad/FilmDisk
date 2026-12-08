@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.3.7
+
+- DVD-DL: Sense-Antworten im festen und Deskriptorformat prüfen und roh protokollieren. Zurückgestellte Fehler werden als solche ausgewiesen; der aktuelle Leseauftrag wird dann nicht als sichere Ursprungsadresse bezeichnet. Medienwechsel/Reset nach Schreibbeginn verhindert eine Freigabe.
+- Verbindliche Schichtgrenze vor der Geschwindigkeitseinstellung bestätigen. SET STREAMING vollständig testen; aktuelle Schreibrate aus MODE SENSE 2A zurücklesen. Fehlende oder abweichende Bestätigung stoppt vor dem Schreiben. Nach Übertragung muss die nächste Schreibposition exakt dem ISO-Ende entsprechen.
+- Geschützter Disc-Abschluss nach erfolgreicher Datenübertragung: Abbruch wird vorgemerkt, Abschlussbefehle werden nicht durch CancelWrite oder einen pauschalen App-Kill unterbrochen. Danach kann die Datenprüfung abgebrochen werden. Ein seit 180 Sekunden stillstehender Schreibfortschritt löst einen kontrollierten Abbruchwunsch aus; ein hängender Windows-Treiber kann trotzdem weitere Wartezeit verursachen.
+- DVD+R DL erhält verbindlich den vollständigen bytegenauen ISO-Vergleich. Beide Brennbestätigungen weisen darauf hin. Vertrag Version 3 verhindert alte Helfermodule und unvollständige Erfolgsquittungen. Andere Medien behalten ihre ausgewählte Prüfstufe.
+- Neue gerätefreie Adapter-, Protokoll- und Mutationstests sowie ein separater Test mit echtem Windows-Schreibmotor und ausschließlich virtuellem Recorder. Keine optischen Laufwerke werden für diese Prüfungen angesprochen. Ein erfolgreicher Softwaretest bestätigt keine physische Brennqualität.
+
 ## 0.3.6
 
 - Automatischer Auswurf nach Abschluss und gewählter Datenprüfung in beiden Brennwegen. Die App unterdrückt ihn nicht mehr; auch der eigene DVD-DL-Pfad öffnet die Schublade. Medienerkennung bleibt bis danach deaktiviert, damit AutoPlay nicht zwischen Prüfung und Auswurf startet. Systemweite AutoPlay-Einstellungen bleiben unverändert.

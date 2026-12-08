@@ -22,6 +22,9 @@ public sealed record DvdBurnPlan(long ImageBytes, long L0Sectors, string Sha256)
         return receipt.TryGetProperty("layerBreakVerified", out var confirmed) && confirmed.ValueKind == JsonValueKind.True
             && receipt.TryGetProperty("l0Sectors", out var layer) && layer.ValueKind==JsonValueKind.Number && layer.TryGetInt64(out var sectors) && sectors == L0Sectors
             && receipt.TryGetProperty("comparedSectors", out var compared) && compared.ValueKind==JsonValueKind.Number && compared.TryGetInt64(out var count)
-            && count >= (verification == BurnVerificationMode.Full ? ImageBytes / 2048 : 1024);
+            && count == ImageBytes / 2048
+            && receipt.TryGetProperty("nwaVerified",out var nwa)&&nwa.ValueKind==JsonValueKind.True
+            && receipt.TryGetProperty("speedVerified",out var speed)&&speed.ValueKind==JsonValueKind.True
+            && receipt.TryGetProperty("verificationLevel",out var level)&&level.ValueKind==JsonValueKind.Number&&level.TryGetInt32(out var value)&&value==2;
     }
 }

@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "scsi_safety.h"
 
 namespace filmdisk {
 using Bytes = std::vector<uint8_t>;
@@ -42,10 +43,12 @@ struct DvdDlDevice {
   virtual void waitReady()=0;
   virtual void cancelCheck()=0;
   virtual void progress(const char* phase, uint64_t done=0, uint64_t total=0)=0;
+  virtual void beginFinalization() {}
+  virtual void endFinalization() {}
 };
 struct ScsiCommandError : std::runtime_error {
-  int32_t result;uint8_t key,asc,ascq;
-  ScsiCommandError(int32_t hr,uint8_t k,uint8_t a,uint8_t q,const std::string& message):std::runtime_error(message),result(hr),key(k),asc(a),ascq(q){}
+  int32_t result;uint8_t key,asc,ascq;bool deferred;
+  ScsiCommandError(int32_t hr,uint8_t k,uint8_t a,uint8_t q,const std::string& message,bool late=false):std::runtime_error(message),result(hr),key(k),asc(a),ascq(q),deferred(late){}
   bool overlapped() const {return key==0x0b&&asc==0x4e&&ascq==0;}
 };
 inline void finishDvdCommand(DvdDlDevice& device,const Bytes& cdb,uint32_t timeout) {
@@ -54,7 +57,7 @@ inline void finishDvdCommand(DvdDlDevice& device,const Bytes& cdb,uint32_t timeo
   device.cancelCheck();
   try {device.noData(cdb,timeout);}
   catch(const ScsiCommandError& error) {
-    if(!error.overlapped())throw;
+    if(!retryableFinalization(error.key,error.asc,error.ascq,error.deferred))throw;
     device.waitReady();device.cancelCheck();device.noData(cdb,timeout);
   }
   device.waitReady();
@@ -107,29 +110,38 @@ inline DvdDlReceipt burnDvdDl(DvdDlDevice& device, const DvdDlPlan& plan, int ve
   require(available>=plan.l0,"DVD-DL: Die geplante Schichtgrenze passt nicht zum Rohling.");
   require(!(boundary[4]&128)||available==plan.l0,"DVD-DL: Der Rohling besitzt bereits eine andere festgeschriebene Schichtgrenze.");
   require(writeKBps>0,"DVD-DL: Keine sichere Schreibgeschwindigkeit ermittelt.");
-  Bytes speed(28); put32(speed,8,plan.sectors-1); put32(speed,12,writeKBps); put32(speed,16,1000); put32(speed,20,writeKBps); put32(speed,24,1000);
-  device.send({0xb6,0,0,0,0,0,0,0,0,0,28,0},speed,30);
-  device.cancelCheck(); device.progress("calibrating");
+  device.cancelCheck(); device.progress("boundary");
   if(!(boundary[4]&128)) {
     Bytes parameters(12);parameters[1]=10;put32(parameters,8,plan.l0);
     device.send({0xbf,0,0,0,0,0,0,0x20,0,12,0,0},parameters,180);
   }
   require(recordedLayer0(device)==plan.l0,"DVD-DL: Der Brenner hat die geplante Schichtgrenze nicht bestaetigt. Kein Schreibstart.");
-  device.cancelCheck(); device.writeImage(plan); device.cancelCheck();
+  device.waitReady();
+  Bytes speed(28); put32(speed,8,plan.sectors-1); put32(speed,12,writeKBps); put32(speed,16,1000); put32(speed,20,writeKBps); put32(speed,24,1000);
+  device.send({0xb6,0,0,0,0,0,0,0,0,0,28,0},speed,30);
+  auto header=device.get({0x5a,8,0x2a,0,0,0,0,0,8,0},8);
+  require(header.size()==8,"DVD-DL: Geschwindigkeitsantwort unvollstaendig.");auto length=uint32_t((header[0]<<8)|header[1])+2;
+  require(length>=38&&length<=4096,"DVD-DL: Keine pruefbare Schreibgeschwindigkeit.");
+  require(currentWriteKBps(device.get({0x5a,8,0x2a,0,0,0,0,uint8_t(length>>8),uint8_t(length),0},length))==writeKBps,"DVD-DL: Bestaetigte Schreibgeschwindigkeit weicht von der Vorgabe ab. Kein Schreibstart.");
+  device.cancelCheck(); device.writeImage(plan);
+  device.beginFinalization();
   device.progress("finalizing");
   device.waitReady();
+  track=device.get({0x52,1,0,0,0,1,0,0,36,0},36);
+  require(track.size()==36&&track[2]==1&&track[3]==1&&(track[7]&1)&&be32(track,8)==0&&be32(track,12)==plan.sectors,"DVD-DL: Schreibposition unvollstaendig oder unerwartet. Kein erfolgreicher Abschluss bestaetigt.");
   // Drain the drive's asynchronous cache, then confirm the synchronous flush
   // before closing track and session. No overlapping finalization commands.
   finishDvdCommand(device,{0x35,2,0,0,0,0,0,0,0,0},30);
   finishDvdCommand(device,{0x35,0,0,0,0,0,0,0,0,0},180);
   finishDvdCommand(device,{0x5b,1,1,0,0,1,0,0,0,0},30);
   finishDvdCommand(device,{0x5b,1,5,0,0,0,0,0,0,0},30);
-  device.cancelCheck();
   info=discInformation(device);
   require((info[2]&3)==2 && ((info[2]>>2)&3)==3,"DVD-DL: Disc oder Sitzung wurde nicht vollstaendig abgeschlossen.");
   auto cap=device.get({0x25,0,0,0,0,0,0,0,0,0},8);
   require(cap.size()==8 && uint64_t(be32(cap,0))+1>=plan.sectors && be32(cap,4)==2048,"DVD-DL: Die geschriebene Disc ist unvollstaendig.");
   require(recordedLayer0(device)==plan.l0 && physicalLayer0(device)==plan.l0,"DVD-DL: Die gebrannte physische Schichtgrenze weicht vom Master ab. Disc nicht verwenden.");
+  device.endFinalization();device.cancelCheck();
+  ranges=verificationRanges(plan,2);
   uint64_t total=0,done=0; for(auto range:ranges)total+=range.end-range.first;
   device.progress("verifying",0,total);
   for(auto range:ranges)for(uint32_t lba=range.first;lba<range.end;) {

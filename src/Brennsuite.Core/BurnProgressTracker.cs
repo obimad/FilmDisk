@@ -17,7 +17,7 @@ public sealed class BurnProgressTracker(long imageBytes, Func<DateTimeOffset>? c
         bool measuredRead = phase == "verifying" && data.TryGetProperty("bytesToVerify",out var totalRead) && totalRead.TryGetInt64(out var readTotal) && readTotal>0;
         var percent = phase switch { "writing" => 2 + fraction * 90, "finalizing" => 93, "verifying" => measuredRead ? 96 + fraction * 3 : 96, "ejecting" => 99, "completed" => 99, _ => 1 };
         _last = Math.Max(_last, percent);
-        var label = phase switch { "hashing" => "DVD-Master gegen Änderungen prüfen", "preparing" => "ISO und Brenner prüfen", "validating" => "Rohling prüfen", "formatting" => "Rohling vorbereiten", "initializing" => "Brenner vorbereiten", "calibrating" => "Schichtgrenze setzen / Laser vorbereiten", "writing" => "Disc schreiben", "finalizing" => "Disc abschließen", "verifying" => "Gebrannte Daten überprüfen", "ejecting" => "Schublade öffnen", "completed" => "Brennvorgang abgeschlossen", _ => "Windows-Brennmodul arbeitet" };
+        var label = phase switch { "hashing" => "DVD-Master gegen Änderungen prüfen", "preparing" => "ISO und Brenner prüfen", "validating" => "Rohling prüfen", "formatting" => "Rohling vorbereiten", "initializing" => "Brenner vorbereiten", "boundary" => "DVD-Schichtgrenze setzen", "calibrating" => "Schichtgrenze setzen / Laser vorbereiten", "writing" => "Disc schreiben", "finalizing" => "Disc abschließen", "verifying" => "Gebrannte Daten überprüfen", "ejecting" => "Schublade öffnen", "completed" => "Brennvorgang abgeschlossen", _ => "Windows-Brennmodul arbeitet" };
         var detail = "";
         if(measuredRead)
         {

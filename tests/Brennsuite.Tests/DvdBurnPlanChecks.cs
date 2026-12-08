@@ -11,7 +11,7 @@ internal static class DvdBurnPlanChecks
         {
             var args=NativeBurnerService.BurnArguments("master.iso","selected-recorder",BurnVerificationMode.Quick,2705,burnPlan,bytes);
             check("App lässt nach Brennen und Prüfung automatisch auswerfen: "+(burnPlan==null?"Standard":"DVD-DL"),!args.Contains("--no-eject")&&args.Take(3).SequenceEqual(new[]{"burn","master.iso","selected-recorder"}));
-            check("Auswurfkorrektur erhält Prüfstufe, Tempo und DL-Bindung",args.Contains("quick")&&args.Contains("2705")&&(burnPlan==null||args.TakeLast(4).SequenceEqual(plan.Arguments(bytes))));
+            check("DVD-DL erzwingt Vollprüfung; andere Medien behalten Auswahl",args.Contains(burnPlan==null?"quick":"full")&&args.Contains("2705")&&(burnPlan==null||args.TakeLast(4).SequenceEqual(plan.Arguments(bytes))));
         }
         check("DVD-DL übergibt die geplante Sektorzahl und bindende SHA256 unverändert ans native Modul",plan.Arguments(bytes).SequenceEqual(new[]{"--dvd-l0-sectors","1635648","--expected-sha256",new string('a',64)}));
         bool Refused(DvdBurnPlan invalid,long actual)
@@ -28,7 +28,8 @@ internal static class DvdBurnPlanChecks
         check("Altes Brennmodul ohne physische Bestätigung kann DVD-DL nicht erfolgreich melden",!Confirms("{\"type\":\"done\"}"));
         check("Automatisch halbierte physische Schichtgrenze wird als Fehler erkannt",!Confirms("{\"layerBreakVerified\":true,\"l0Sectors\":1584896,\"comparedSectors\":1024}"));
         const string good="{\"layerBreakVerified\":true,\"l0Sectors\":1635648,\"comparedSectors\":1024}";
-        check("Bestätigte Schichtgrenze mit Pflichtprüfung gilt auch bei Prüfstufe Keine",Confirms(good,BurnVerificationMode.None));
+        check("DVD-DL akzeptiert keine Teilprüfung trotz Auswahl Keine",!Confirms(good,BurnVerificationMode.None));
+        check("DVD-DL verlangt Vollprüfung und bestätigte Kontrollen",Confirms("{\"layerBreakVerified\":true,\"l0Sectors\":1635648,\"comparedSectors\":3169776,\"nwaVerified\":true,\"speedVerified\":true,\"verificationLevel\":2}"));
         check("Vollprüfung darf nicht durch kurze Stichprobe bestätigt werden",!Confirms(good,BurnVerificationMode.Full));
         check("Physische Bestätigung mit unvollständiger Datenprüfung wird abgewiesen",!Confirms("{\"layerBreakVerified\":true,\"l0Sectors\":1635648,\"comparedSectors\":16}"));
         check("Fehlerhaft typisierte native Antwort wird nicht als Erfolg gewertet",!Confirms("{\"layerBreakVerified\":true,\"l0Sectors\":\"1635648\",\"comparedSectors\":1024}"));
@@ -39,9 +40,14 @@ internal static class DvdBurnPlanChecks
         check("Veralteter nativer Helfer wird bereits vor dem Brennstart abgewiesen",!NativeBurnerService.SupportsDvdDl(oldHelper.RootElement));
         using var previous=JsonDocument.Parse("{\"type\":\"dvd-dl-capabilities\",\"protocol\":1,\"fixedLayerBreak\":true,\"writeEngine\":true}");
         check("DVD-DL-Helfer vor Auswurf-/Abschlusskorrektur wird nicht mit neuer App vermischt",!NativeBurnerService.SupportsDvdDl(previous.RootElement));
-        using var capable=JsonDocument.Parse("{\"type\":\"dvd-dl-capabilities\",\"protocol\":2,\"fixedLayerBreak\":true,\"writeEngine\":true,\"completionEject\":true}");
+        using var capable=JsonDocument.Parse("{\"type\":\"dvd-dl-capabilities\",\"protocol\":3,\"fixedLayerBreak\":true,\"writeEngine\":true,\"completionEject\":true,\"safetyChecks\":true}");
         check("Neue native DVD-DL-Fähigkeiten werden vor jedem DL-Brennlauf bestätigt",NativeBurnerService.SupportsDvdDl(capable.RootElement));
         using var incomplete=JsonDocument.Parse("{\"type\":\"dvd-dl-capabilities\",\"protocol\":2,\"fixedLayerBreak\":true,\"writeEngine\":true}");
         check("Fehlende Abschluss-/Auswurffähigkeit verhindert den neuen DL-Brennstart",!NativeBurnerService.SupportsDvdDl(incomplete.RootElement));
+        using var v2=JsonDocument.Parse("{\"type\":\"dvd-dl-capabilities\",\"protocol\":2,\"fixedLayerBreak\":true,\"writeEngine\":true,\"completionEject\":true}");
+        check("Auch vollständiger alter Vertrag 2 wird vor dem DL-Brennstart abgewiesen",!NativeBurnerService.SupportsDvdDl(v2.RootElement));
+        const string complete="{\"layerBreakVerified\":true,\"l0Sectors\":1635648,\"comparedSectors\":3169776,\"nwaVerified\":true,\"speedVerified\":true,\"verificationLevel\":2}";
+        check("Überzählige Prüfdaten können keinen Erfolg vortäuschen",!Confirms(complete.Replace("3169776","3169792")));
+        foreach(var field in new[]{"nwaVerified","speedVerified"})check("Fehlende Kontrolle verhindert Erfolg: "+field,!Confirms(complete.Replace("\""+field+"\":true","\""+field+"\":false")));
     }
 }

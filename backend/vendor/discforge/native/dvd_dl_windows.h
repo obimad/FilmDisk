@@ -53,14 +53,19 @@ static bool isDvdImage(IStream* stream) {
   }
   return false;
 }
+struct WriteActivity {
+  std::atomic<ULONGLONG> lastAdvance{GetTickCount64()};std::atomic<long long> count{0};std::atomic<bool> finished{false},stalled{false};
+};
 struct DvdEngineSink : Sink {
-  DvdEngineSink():Sink(__uuidof(DWriteEngine2Events),false){}
+  std::shared_ptr<WriteActivity> activity;
+  DvdEngineSink(std::shared_ptr<WriteActivity> state):Sink(__uuidof(DWriteEngine2Events),false),activity(state){}
   HRESULT STDMETHODCALLTYPE Invoke(DISPID id,REFIID,LCID,WORD,DISPPARAMS* dp,VARIANT*,EXCEPINFO*,UINT*) override {
     if(id!=0x100||!dp||dp->cArgs<2)return S_OK;
     try {
       auto& v=dp->rgvarg[0];if(v.vt!=VT_DISPATCH||!v.pdispVal)return S_OK;v.pdispVal->AddRef();Disp a(v.pdispVal);
       auto count=a.getInt(L"SectorCount"),done=a.getInt(L"LastWrittenLba")-a.getInt(L"StartLba")+1;
       done=std::max(0LL,std::min(count,done));auto elapsed=(GetTickCount()-start)/1000;
+      if(done>activity->count.load()){activity->count=done;activity->lastAdvance=GetTickCount64();}
       emit("{\"type\":\"progress\",\"phase\":\"writing\",\"fraction\":"+std::to_string(count>0?double(done)/count:0)+",\"bytesDone\":"+std::to_string(done*2048)+",\"elapsed\":"+std::to_string(elapsed)+"}");
     }catch(const ComError&){}return S_OK;
   }
@@ -70,12 +75,15 @@ class WindowsDvdDlDevice : public filmdisk::DvdDlDevice {
   bool writable=false;filmdisk::BurnCompletion completion;std::string completionWarning;
   ULONGLONG lastProgress=0;LONG sectorRate=0;
   void check(HRESULT hr,const BYTE* sense,const char* stage) {
-    auto key=sense[2]&15;
-    if(FAILED(hr)||key>1) {
-      char detail[100];sprintf(detail," · Sense %02X/%02X/%02X",key,sense[12],sense[13]);
+    auto info=filmdisk::decodeSense(sense,18);
+    if(FAILED(hr)||!info.valid||info.deferred||info.key>1) {
+      char detail[100];sprintf(detail," · Sense %02X/%02X/%02X",info.key,info.asc,info.ascq);
       auto result=FAILED(hr)?hr:E_FAIL;
-      auto meaning=key==0x0b&&sense[12]==0x4e&&sense[13]==0?" · Ueberlappender Laufwerksbefehl abgebrochen":"";
-      throw filmdisk::ScsiCommandError((int32_t)result,(uint8_t)key,sense[12],sense[13],hrText(result)+detail+meaning+" ["+stage+"]");
+      emit("{\"type\":\"scsi-error\",\"stage\":"+jstr(stage)+",\"response\":"+std::to_string(info.response)+",\"deferred\":"+(info.deferred?std::string("true"):"false")+",\"rawSense\":"+jstr(info.raw)+"}");
+      std::string meaning=info.deferred?" · Zurueckgestellter Fehler eines frueheren Befehls; Ursprungsadresse unbekannt":"";
+      if(!info.valid)meaning+=" · Ungueltige oder unvollstaendige Sense-Antwort";
+      if(info.key==6&&(info.asc==0x28||info.asc==0x29))meaning+=" · Medienwechsel/Reset; Datenintegritaet nicht bestaetigt";
+      throw filmdisk::ScsiCommandError((int32_t)result,info.key,info.asc,info.ascq,hrText(result)+detail+meaning+" ["+stage+"]",info.deferred);
     }
   }
 public:
@@ -85,9 +93,12 @@ public:
   }
   ~WindowsDvdDlDevice() {
     try {finishBurn();}catch(...){}
+    if(g_protectedFinalization)endFinalization();
     if(ex)ex->Release();if(completion.locked)SetThreadExecutionState(ES_CONTINUOUS);
   }
   void markWriting() {completion.writeStarted=true;}
+  void beginFinalization() override {std::lock_guard<std::mutex> guard(g_cancelMutex);if(g_protectedFinalization)return;g_protectedFinalization=true;g_cancelTarget=Disp();emit("{\"type\":\"critical-section\",\"active\":true,\"stage\":\"Disc abschliessen\"}");}
+  void endFinalization() override {g_protectedFinalization=false;emit("{\"type\":\"critical-section\",\"active\":false}");}
   void beginFormatBurn() {recorder.call(L"DisableMcn");completion.mcn=true;}
   bool ejected() const {return completion.ejected;}
   const std::string& ejectWarning() const {return completionWarning;}
@@ -120,16 +131,18 @@ public:
     recorder.call(L"DisableMcn");completion.mcn=true;noData({0x1e,0,0,0,1,0},15);completion.prevented=true;
   }
   filmdisk::Bytes get(const filmdisk::Bytes& command,uint32_t bytes,uint32_t timeout=15) override {
-    filmdisk::require(command[0]==0xad||command[0]==0x46||command[0]==0x51||command[0]==0x52||command[0]==0x25||command[0]==0x28,"DVD-DL: Kein erlaubter Lesebefehl.");
+    filmdisk::require(command[0]==0xad||command[0]==0x46||command[0]==0x51||command[0]==0x52||command[0]==0x25||command[0]==0x28||command[0]==0x5a,"DVD-DL: Kein erlaubter Lesebefehl.");
     auto cdb=command;filmdisk::Bytes output(bytes);BYTE sense[18]={};ULONG got=0;
     auto hr=ex->SendCommandGetDataFromDevice(cdb.data(),(ULONG)cdb.size(),sense,timeout,output.data(),bytes,&got);
-    check(hr,sense,"DVD-DL lesen");filmdisk::require(got==bytes,"DVD-DL: Unvollstaendiger Lesezugriff vom Brenner.");return output;
+    check(hr,sense,"DVD-DL lesen");filmdisk::require(got==bytes,"DVD-DL: Unvollstaendiger Lesezugriff vom Brenner.");
+    if(command[0]!=0x28){std::string hex;static const char digits[]="0123456789ABCDEF";for(auto b:output){hex+=digits[b>>4];hex+=digits[b&15];}emit("{\"type\":\"device-read\",\"opcode\":"+std::to_string(command[0])+",\"data\":"+jstr(hex)+"}");}return output;
   }
   void send(const filmdisk::Bytes& command,const filmdisk::Bytes& data,uint32_t timeout) override {
     filmdisk::require(writable&&completion.locked,"DVD-DL: Kein exklusiver Brennauftrag.");
     filmdisk::require(command[0]==0xbf||command[0]==0xb6,"DVD-DL: Unerwarteter Sendebefehl.");
     auto cdb=command,buffer=data;BYTE sense[18]={};auto hr=ex->SendCommandSendDataToDevice(cdb.data(),(ULONG)cdb.size(),sense,timeout,buffer.data(),(ULONG)buffer.size());
     check(hr,sense,"DVD-DL Einstellungen setzen");
+    emit("{\"type\":\"device-setting\",\"opcode\":"+std::to_string(command[0])+",\"confirmedCommand\":true}");
   }
   void noData(const filmdisk::Bytes& command,uint32_t timeout) override {
     filmdisk::require(writable&&completion.locked,"DVD-DL: Kein exklusiver Brennauftrag.");
@@ -138,22 +151,24 @@ public:
     std::string name=cdb[0]==0x35?(cdb[1]&2?"Cache leeren (IMMED)":"Cache leeren (synchron)"):cdb[0]==0x5b?(cdb[2]==1?"Track abschliessen":"Disc abschliessen"):"Medienentnahme setzen";
     emit("{\"type\":\"command\",\"stage\":\"start\",\"name\":"+jstr(name)+",\"opcode\":"+std::to_string(cdb[0])+"}");
     auto start=GetTickCount64();BYTE sense[18]={};auto hr=ex->SendCommandNoData(cdb.data(),(ULONG)cdb.size(),sense,timeout);
-    emit("{\"type\":\"command\",\"stage\":\"returned\",\"name\":"+jstr(name)+",\"elapsedMs\":"+std::to_string(GetTickCount64()-start)+",\"senseKey\":"+std::to_string(sense[2]&15)+",\"asc\":"+std::to_string(sense[12])+",\"ascq\":"+std::to_string(sense[13])+"}");
+    auto info=filmdisk::decodeSense(sense,18);
+    emit("{\"type\":\"command\",\"stage\":\"returned\",\"name\":"+jstr(name)+",\"elapsedMs\":"+std::to_string(GetTickCount64()-start)+",\"rawSense\":"+jstr(info.raw)+",\"response\":"+std::to_string(info.response)+",\"deferred\":"+(info.deferred?std::string("true"):"false")+",\"senseKey\":"+std::to_string(info.key)+",\"asc\":"+std::to_string(info.asc)+",\"ascq\":"+std::to_string(info.ascq)+"}");
     check(hr,sense,name.c_str());
   }
   void waitForReady(ULONGLONG timeout,bool cancellable,const char* phase) {
     auto deadline=GetTickCount64()+timeout;
     while(true) {
       if(cancellable)cancelCheck();BYTE cdb[6]={},sense[18]={};auto hr=ex->SendCommandNoData(cdb,6,sense,15);
-      if(SUCCEEDED(hr)&&(sense[2]&15)<=1)return;
-      auto key=sense[2]&15;bool waiting=(key==2&&sense[12]==4)||(key==6&&(sense[12]==0x28||sense[12]==0x29));
-      if(!waiting)check(hr,sense,"DVD-DL Abschluss bestaetigen");
+      auto info=filmdisk::decodeSense(sense,18);auto status=filmdisk::readiness(SUCCEEDED(hr),info,completion.writeStarted&&cancellable);
+      if(status==filmdisk::ReadyState::Ready)return;
+      if(info.key==6)emit("{\"type\":\"unit-attention\",\"afterWrite\":"+(completion.writeStarted?std::string("true"):"false")+",\"rawSense\":"+jstr(info.raw)+"}");
+      if(status==filmdisk::ReadyState::Fatal)check(FAILED(hr)?hr:E_FAIL,sense,"DVD-DL Abschluss bestaetigen");
       if(GetTickCount64()>=deadline)fail(E_IMAPI_RECORDER_COMMAND_TIMEOUT,"DVD-DL abschliessen","Der Brenner bestaetigt den Disc-Abschluss nicht. Keine Freigabe.");
       progress(phase);Sleep(250);
     }
   }
   void waitReady() override {waitForReady(600000,true,"finalizing");}
-  void cancelCheck() override {if(g_cancelled)fail(E_IMAPI_REQUEST_CANCELLED,"DVD-DL","Brennen abgebrochen. Der Rohling ist nicht zur Verwendung freigegeben.");}
+  void cancelCheck() override {if(g_cancelled&&!g_protectedFinalization)fail(E_IMAPI_REQUEST_CANCELLED,"DVD-DL","Brennen oder Pruefung abgebrochen. Der Rohling ist nicht zur Verwendung freigegeben.");}
   void progress(const char* phase,uint64_t done=0,uint64_t total=0) override {
     auto now=GetTickCount64();if(total&&done!=total&&now-lastProgress<250)return;lastProgress=now;
     emit("{\"type\":\"progress\",\"phase\":"+jstr(phase)+",\"fraction\":"+std::to_string(total?double(done)/total:0)+",\"bytesRead\":"+std::to_string(done*2048)+",\"bytesToVerify\":"+std::to_string(total*2048)+"}");
@@ -168,11 +183,15 @@ public:
     hr=writer->put_UseStreamingWrite12(VARIANT_FALSE);if(FAILED(hr))fail(hr,"DVD-DL Schreibmodus");
     hr=writer->put_StartingSectorsPerSecond(sectorRate);if(FAILED(hr))fail(hr,"DVD-DL Schreibtempo");
     hr=writer->put_EndingSectorsPerSecond(sectorRate);if(FAILED(hr))fail(hr,"DVD-DL Schreibtempo");
-    auto sink=new DvdEngineSink();IConnectionPoint* point=nullptr;auto cookie=advise(engine,sink,&point);
+    auto activity=std::make_shared<WriteActivity>();
+    struct FinishActivity {std::shared_ptr<WriteActivity> a;~FinishActivity(){a->finished=true;}} finishActivity{activity};
+    auto sink=new DvdEngineSink(activity);IConnectionPoint* point=nullptr;auto cookie=advise(engine,sink,&point);
     if(!point){sink->Release();fail(E_FAIL,"DVD-DL Fortschritt","Der Schreibmotor liefert keinen Schreibfortschritt. Kein Schreibstart.");}
     setCancelTarget(&engine);
+    std::thread([activity]{auto apartment=CoInitializeEx(nullptr,COINIT_MULTITHREADED);while(!activity->finished){Sleep(250);filmdisk::WriteProgressWatchdog watch(activity->lastAdvance);if(!activity->finished&&watch.expired(GetTickCount64())){activity->stalled=true;InterlockedExchange(&g_cancelled,1);emit("{\"type\":\"warning\",\"message\":\"DVD-DL: Seit 180 Sekunden kein Schreibfortschritt. Kontrollierter Abbruch angefordert; kein Prueferfolg.\"}");try{requestCancelWrite();}catch(...){}break;}}if(SUCCEEDED(apartment))CoUninitialize();}).detach();
     try {
       cancelCheck();markWriting();hr=writer->WriteSection(image,0,(LONG)plan.sectors);if(FAILED(hr))fail(hr,"DVD-DL Daten schreiben");
+      activity->finished=true;beginFinalization();if(activity->stalled)fail(E_IMAPI_RECORDER_COMMAND_TIMEOUT,"DVD-DL Schreibstillstand");
       VARIANT_BOOL active=VARIANT_TRUE;hr=writer->get_WriteInProgress(&active);if(FAILED(hr))fail(hr,"DVD-DL Schreibmotor bestaetigen");
       if(active!=VARIANT_FALSE)fail(E_IMAPI_DF2DATA_WRITE_IN_PROGRESS,"DVD-DL Schreibmotor","Der Schreibmotor meldet weiter einen Schreibvorgang. Keine ueberlappenden Abschlussbefehle.");
       emit("{\"type\":\"command\",\"name\":\"Schreibmotor beendet\",\"writeInProgress\":false}");
@@ -181,10 +200,10 @@ public:
     setCancelTarget(nullptr);point->Unadvise(cookie);point->Release();sink->Release();
   }
   void compare(uint32_t lba,uint32_t sectors) override {
-    filmdisk::Bytes cdb(10);cdb[0]=0x28;filmdisk::put32(cdb,2,lba);cdb[7]=uint8_t(sectors>>8);cdb[8]=uint8_t(sectors);
+    auto cdb=filmdisk::read10Command(lba,sectors);
     filmdisk::Bytes data;
     try{data=get(cdb,sectors*2048,15);}
-    catch(const filmdisk::ScsiCommandError& e){throw filmdisk::ScsiCommandError(e.result,e.key,e.asc,e.ascq,std::string(e.what())+" [LBA "+std::to_string(lba)+"]");}
+    catch(const filmdisk::ScsiCommandError& e){throw filmdisk::ScsiCommandError(e.result,e.key,e.asc,e.ascq,std::string(e.what())+(e.deferred?" [Gemeldet bei Leseauftrag ab LBA ":" [LBA ")+std::to_string(lba)+"]",e.deferred);}
     catch(const ComError& e){fail(e.hr,"LBA "+std::to_string(lba),e.msg);}
     filmdisk::Bytes reference(data.size());seekImage(image,uint64_t(lba)*2048);ULONG got=0;
     auto hr=image->Read(reference.data(),(ULONG)reference.size(),&got);if(FAILED(hr))fail(hr,"ISO vergleichen");

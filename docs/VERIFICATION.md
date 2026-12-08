@@ -1,5 +1,17 @@
 # Prüfstand – 08.12.2026
 
+## Version 0.3.7 – DVD-DL-Kontrollen ohne neuen Rohling
+
+Testgetrieben ergänzt: alte Fähigkeiten/Teilquittungen, fehlender Adapter-Testbefehl und falsche Reihenfolge der Geschwindigkeitssteuerung wurden zuerst als Fehler reproduziert. Danach bestanden 68 native Protokollprüfungen, 29 Prüfungen der tatsächlich verwendeten portablen Adapterfunktionen, 23 Abschluss-/Bereinigungsprüfungen sowie die nativen Fehlercode- und Argumentprüfungen. Zusätzlich: 96 Core- und 182 WPF-Prüfungen sowie DVD-Sicherheits-, Layer- und Menüregressionen.
+
+Eine diagnostische Kopie setzt ausschließlich den SET-STREAMING-Schreibwert auf null: Die neue Testsuite weist diese Mutation mit „Incorrect SET STREAMING payload“ ab; die unveränderte Kopie besteht alle 68 Fälle. Der frühere Teststand hatte denselben Fehler übersehen.
+
+Der reale Windows-IWriteEngine2 wurde ausschließlich mit einem virtuellen IDiscRecorder2Ex verbunden. Quelle war das vollständige gesperrte Master-ISO als lokale Datei: 6.491.701.248 Bytes, 3.169.776 Sektoren, L0 1.635.648. 99.056 WRITE-Aufrufe, keine LBA-Lücken/Überlappungen, falschen Puffergrößen oder Befehle über die Schichtgrenze. SHA256 des zusammengefügten Datenstroms identisch zur Quelle. Keine Geräteaufzählung, Medienabfrage oder physischen Befehle. Wiederholbar mit `backend/build-engine-memory-test.cmd`, danach `artifacts/native-build/engine-memory-test.exe <ISO> <L0> <SHA256>`; dieser Test hat keine Hardware-/Fehlereinspritzungsmodi.
+
+Die Vollprüfung ist für DVD-DL verpflichtend. Erfolg benötigt die exakt vollständige Sektoranzahl, bestätigte NWA, Schreibrate und Schichtgrenze. Abschlusskontrollen und Cacheleeren bleiben strikt; Fehler werden nicht weggewertet. Ein Betriebssystem-/Treiberaufruf kann weiterhin hängen: Der Schreibwatchdog fordert CancelWrite an, beendet während des geschützten Abschlusses aber keinen Prozess gewaltsam.
+
+**Physische Bestätigung offen:** Dieser Arbeitslauf verbraucht keinen Rohling und greift auf kein optisches Gerät zu. Er schließt bestätigte Software-/Testlücken, beweist aber weder die Ursache alter L-EC-Lesefehler noch die Qualität einer künftigen Brennung. Keine Serienfreigabe aus der Simulation ableiten.
+
 ## Version 0.3.6 – Abschlusssteuerung und automatischer Auswurf
 
 Beim physischen Brennversuch mit 0.3.5 endete der Auftrag nach Übertragung aller ISO-Sektoren, vor der Leseprüfung, mit Sense `0B/4E/00` beim Abschluss. Die anschließend ausdrücklich erlaubte lesende Prüfung meldete Discstatus 1 und Sitzungsstatus 1 statt geschlossenem Status 2/3. READ CAPACITY lieferte nur einen Sektor; die Prüfung stoppte deshalb vor einem irreführenden Datenvergleich. Diese Disc ist nicht freigegeben. Keine Reparatur-/Abschlussbefehle wurden durch die Nachprüfung gesendet. Frühere Prüflinge mit Lesefehlern bzw. auf einem zweiten Laufwerk bestandener Stichprobe sind davon getrennt dokumentiert.

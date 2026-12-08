@@ -23,7 +23,10 @@
 #include <vector>
 #include <cctype>
 #include <mutex>
+#include <atomic>
+#include <thread>
 #include "dvd_dl_tests.h"
+#include "scsi_safety_tests.h"
 #include "burn_completion_tests.h"
 
 static const GUID FilmDiskBurnEvents = {0x2735413C, 0x7F64, 0x5B0F, {0x8F, 0x00, 0x5D, 0x77, 0xAF, 0xBE, 0x26, 0x1E}};
@@ -388,9 +391,10 @@ static DWORD advise(const Disp &src, Sink *sink, IConnectionPoint **cpOut) {
 // ------------------------------------------------------------------ cancel via stdin
 static Disp g_cancelTarget;
 static std::mutex g_cancelMutex;
-static void setCancelTarget(const Disp* target) {std::lock_guard<std::mutex> guard(g_cancelMutex);g_cancelTarget=target?*target:Disp();}
-static Disp cancelTarget() {std::lock_guard<std::mutex> guard(g_cancelMutex);return g_cancelTarget;}
 static volatile LONG g_cancelled = 0;
+static std::atomic<bool> g_protectedFinalization{false};
+static void setCancelTarget(const Disp* target) {std::lock_guard<std::mutex> guard(g_cancelMutex);g_cancelTarget=target?*target:Disp();}
+static void requestCancelWrite() {std::lock_guard<std::mutex> guard(g_cancelMutex);if(!g_protectedFinalization&&g_cancelTarget.p)g_cancelTarget.call(L"CancelWrite");}
 static DWORD WINAPI stdinWatcher(LPVOID) {
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
@@ -401,7 +405,7 @@ static DWORD WINAPI stdinWatcher(LPVOID) {
     if (acc.find("cancel") != std::string::npos) {
       InterlockedExchange(&g_cancelled, 1);
       emit("{\"type\":\"log\",\"message\":\"Cancelling...\"}");
-      try { auto target=cancelTarget();if(target.p)target.call(L"CancelWrite"); } catch (ComError &) {}
+      try {requestCancelWrite();} catch (ComError &) {}
       break;
     }
   }
@@ -456,6 +460,7 @@ static DvdBurnOptions dvdOptions(int argc,wchar_t** argv,uint64_t size) {
   if(size/2048>UINT32_MAX)fail(E_INVALIDARG,"DVD-DL","DVD-DL-Abbild zu gross.");options.plan={(uint32_t)(size/2048),l0};options.plan.validate();options.present=true;return options;
 }
 static int burnDvdDlImage(const Disp& rec,const Disp& format,IStream* stream,const DvdBurnOptions& options,int argc,wchar_t** argv,int verification) {
+  verification=2;
   std::vector<uint32_t> speeds;auto value=format.get(L"SupportedWriteSpeeds");auto strings=safeArrayStrings(value);VariantClear(&value);
   for(auto& text:strings){auto rate=strtoll(text.c_str(),nullptr,10);if(rate>0&&rate<65536)speeds.push_back((uint32_t)rate);}
   if(speeds.empty())fail(E_FAIL,"DVD-DL","Der Brenner meldet keine unterstuetzte Schreibgeschwindigkeit.");
@@ -469,7 +474,7 @@ static int burnDvdDlImage(const Disp& rec,const Disp& format,IStream* stream,con
   emit("{\"type\":\"layer-break\",\"l0Sectors\":"+std::to_string(receipt.l0)+",\"verified\":true}");
   device.finishBurn();
   emit("{\"type\":\"progress\",\"phase\":\"completed\",\"fraction\":1}");
-  emit("{\"type\":\"done\",\"layerBreakVerified\":true,\"l0Sectors\":"+std::to_string(receipt.l0)+",\"comparedSectors\":"+std::to_string(receipt.comparedSectors)+",\"ejected\":"+(device.ejected()?"true":"false")+",\"completionWarning\":"+jstr(device.ejectWarning())+"}");
+  emit("{\"type\":\"done\",\"layerBreakVerified\":true,\"nwaVerified\":true,\"speedVerified\":true,\"verificationLevel\":2,\"l0Sectors\":"+std::to_string(receipt.l0)+",\"comparedSectors\":"+std::to_string(receipt.comparedSectors)+",\"ejected\":"+(device.ejected()?"true":"false")+",\"completionWarning\":"+jstr(device.ejectWarning())+"}");
   return 0;
 }
 
@@ -637,11 +642,14 @@ int wmain(int argc, wchar_t **argv) {
     else if (!wcscmp(argv[1], L"dvd-dl-self-test")) {
       auto passed=filmdisk::runDvdDlSelfTests();emit("{\"type\":\"dvd-dl-self-test\",\"passed\":"+std::to_string(passed)+"}");
     }
+    else if (!wcscmp(argv[1], L"dvd-dl-adapter-self-test")) {
+      emit("{\"type\":\"dvd-dl-adapter-self-test\",\"passed\":"+std::to_string(filmdisk::runScsiSafetyTests())+",\"noDeviceAccess\":true}");
+    }
     else if (!wcscmp(argv[1], L"dvd-dl-capabilities")) {
       filmdisk::require(filmdisk::validRecorderClientName(filmdisk::RecorderClientName),"FilmDisk: Ungueltiger interner Name fuer den Laufwerkszugriff.");
       auto engine=Disp::create(L"IMAPI2.MsftWriteEngine2");IWriteEngine2* writer=nullptr;auto hr=engine.p->QueryInterface(__uuidof(IWriteEngine2),(void**)&writer);
       if(FAILED(hr))fail(hr,"DVD-DL Schreibmotor");writer->Release();
-      emit("{\"type\":\"dvd-dl-capabilities\",\"protocol\":2,\"fixedLayerBreak\":true,\"writeEngine\":true,\"completionEject\":true,\"clientNameValid\":true,\"noDeviceAccess\":true}");
+      emit("{\"type\":\"dvd-dl-capabilities\",\"protocol\":3,\"fixedLayerBreak\":true,\"writeEngine\":true,\"completionEject\":true,\"safetyChecks\":true,\"clientNameValid\":true,\"noDeviceAccess\":true}");
     }
     else if (!wcscmp(argv[1], L"dvd-dl-lock-check")) {
       if(argc!=3)fail(E_INVALIDARG,"","usage: dfburn dvd-dl-lock-check <recorder-id|index|drive>");

@@ -1,7 +1,7 @@
 @echo off
 cd /d "%~dp0"
-if exist "%~dp0artifacts\releases\FilmDisk-0.3.6\Brennsuite.exe" (
-  start "" "%~dp0artifacts\releases\FilmDisk-0.3.6\Brennsuite.exe"
+if exist "%~dp0artifacts\releases\FilmDisk-0.3.7\Brennsuite.exe" (
+  start "" "%~dp0artifacts\releases\FilmDisk-0.3.7\Brennsuite.exe"
 ) else if exist "%~dp0src\Brennsuite.App\bin\Release\net8.0-windows\Brennsuite.exe" (
   start "" "%~dp0src\Brennsuite.App\bin\Release\net8.0-windows\Brennsuite.exe"
 ) else (

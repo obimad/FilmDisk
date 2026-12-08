@@ -27,7 +27,7 @@ internal static class BurnVerificationChecks
                 var panel = (StackPanel)Field(name);
                 var choice = panel.Children.OfType<ComboBox>().Single(combo => combo.Items.Cast<object>().Any(option => Value(option) is BurnVerificationMode));
                 assert(choice.Items.Cast<object>().Select(Value).SequenceEqual(new object[] { BurnVerificationMode.Quick, BurnVerificationMode.Full, BurnVerificationMode.None }) && Equals(choice.SelectedValue, mode), name + " bietet dieselben drei Prüfstufen mit aktueller Auswahl " + mode);
-                assert(panel.Children.OfType<TextBlock>().Any(text => text.Text == BurnVerification.Description(mode)), "Hilfetext erklärt die Reichweite von " + mode);
+                assert(panel.Children.OfType<TextBlock>().Any(text => text.Text.StartsWith(BurnVerification.Description(mode))&&text.Text.Contains("DVD-DL")), "Hilfetext erklärt die Reichweite von " + mode+" und die verbindliche DVD-DL-Vollprüfung");
             }
         }
         output.Kind = OutputKind.Iso; Call("OutputProperties");
