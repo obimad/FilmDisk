@@ -21,6 +21,7 @@ public sealed class BurnProgressTracker(long imageBytes, Func<DateTimeOffset>? c
         var detail = "";
         if(measuredRead)
         {
+            label+=verification==BurnVerificationMode.Quick?" · Schnellprüfung (Stichprobe)":" · Vollprüfung";
             var readBytes=data.GetProperty("bytesRead").GetInt64();var readTotalBytes=data.GetProperty("bytesToVerify").GetInt64();
             detail=$" · {readBytes/1e6:0.0} / {readTotalBytes/1e6:0.0} MB · {fraction:P0}";
         }

@@ -605,7 +605,7 @@ public sealed partial class MainWindow : Window
             }
         }
         if (!await SaveProject(exportPreparation: true)) return;
-        var effectiveVerification=_project.Format==DiscFormat.Dvd&&_project.CapacityGb>4.7?BurnVerificationMode.Full:_output.Verification;
+        var effectiveVerification=_output.Verification;
         if (_output.Kind == OutputKind.Burn && MessageBox.Show(this, $"Disc jetzt auf den eingelegten Rohling brennen?\n\nPrüfung: {BurnVerification.Label(effectiveVerification)}", "Brennvorgang starten", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         _output.Overwrite = false;
         if (File.Exists(_output.Path))

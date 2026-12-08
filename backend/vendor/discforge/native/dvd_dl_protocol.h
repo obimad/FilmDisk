@@ -87,6 +87,7 @@ inline void ensureDvdPlusDl(DvdDlDevice& device) {
 struct VerifyRange { uint32_t first, end; };
 inline std::vector<VerifyRange> verificationRanges(const DvdDlPlan& plan, int level) {
   require(level>=0 && level<=2,"DVD-DL: Unbekannte Pruefstufe.");
+  if(level==0) return {};
   if(level==2) return {{0,plan.sectors}};
   std::vector<VerifyRange> ranges{{plan.l0>512?plan.l0-512:0,std::min(plan.sectors,plan.l0+512)}};
   if(level==1) {
@@ -98,7 +99,7 @@ inline std::vector<VerifyRange> verificationRanges(const DvdDlPlan& plan, int le
   for(auto range:ranges) { if(!merged.empty()&&range.first<=merged.back().end) merged.back().end=std::max(merged.back().end,range.end); else merged.push_back(range); }
   return merged;
 }
-struct DvdDlReceipt { uint32_t l0; uint64_t comparedSectors; };
+struct DvdDlReceipt { uint32_t l0; uint64_t comparedSectors; int verificationLevel; };
 inline DvdDlReceipt burnDvdDl(DvdDlDevice& device, const DvdDlPlan& plan, int verification, uint32_t writeKBps) {
   plan.validate(); auto ranges=verificationRanges(plan,verification); device.cancelCheck();
   device.progress("validating"); ensureDvdPlusDl(device);
@@ -141,15 +142,14 @@ inline DvdDlReceipt burnDvdDl(DvdDlDevice& device, const DvdDlPlan& plan, int ve
   require(cap.size()==8 && uint64_t(be32(cap,0))+1>=plan.sectors && be32(cap,4)==2048,"DVD-DL: Die geschriebene Disc ist unvollstaendig.");
   require(recordedLayer0(device)==plan.l0 && physicalLayer0(device)==plan.l0,"DVD-DL: Die gebrannte physische Schichtgrenze weicht vom Master ab. Disc nicht verwenden.");
   device.endFinalization();device.cancelCheck();
-  ranges=verificationRanges(plan,2);
   uint64_t total=0,done=0; for(auto range:ranges)total+=range.end-range.first;
-  device.progress("verifying",0,total);
+  if(total)device.progress("verifying",0,total);
   for(auto range:ranges)for(uint32_t lba=range.first;lba<range.end;) {
     device.cancelCheck(); auto count=std::min(uint32_t(16),range.end-lba);
     // Never submit a READ across the physical layer switch.
     if(lba<plan.l0 && lba+count>plan.l0)count=plan.l0-lba;
     device.compare(lba,count);lba+=count;done+=count;device.progress("verifying",done,total);
   }
-  device.cancelCheck();return {plan.l0,done};
+  device.cancelCheck();return {plan.l0,done,verification};
 }
 } // namespace filmdisk

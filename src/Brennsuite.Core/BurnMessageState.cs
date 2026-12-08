@@ -24,7 +24,7 @@ public sealed class BurnMessageState(long imageBytes,BurnVerificationMode verifi
             if(type=="error")Failure=(e.GetProperty("message").GetString()??"")+(e.TryGetProperty("code",out var code)?" · "+code.GetString():"");
             else if(type=="done")
             {
-                var confirmed=plan?.Confirms(e)??true;
+                var confirmed=plan?.Confirms(e,verification)??true;
                 var warning=e.TryGetProperty("completionWarning",out var value)?value.GetString()??"":"";
                 var ejected=e.TryGetProperty("ejected",out var opened)&&opened.ValueKind==JsonValueKind.True;
                 if(!ejected&&warning.Length==0)warning="Die Schubladenöffnung wurde nicht bestätigt. Bitte manuell öffnen.";

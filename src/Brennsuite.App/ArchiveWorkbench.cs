@@ -76,7 +76,7 @@ public sealed partial class MainWindow
         {
             Note(panel, artifact.Name + " · " + artifact.Kind + $"\n{artifact.SizeBytes / 1e9:0.00} GB · geändert {artifact.ModifiedUtc.ToLocalTime():dd.MM.yyyy HH:mm}");
             var path = new TextBox { Text = artifact.Path, IsReadOnly = true, TextWrapping = TextWrapping.Wrap }; panel.Children.Add(path);
-            if(artifact.Kind=="ISO"&&File.Exists(artifact.Path+".dvd-master.json"))Note(panel,DvdSafetyPolicy.DualLayerNotice+" Der Wechselbereich wird auch bei ‚Keine Datenprüfung‘ gelesen.");
+            if(artifact.Kind=="ISO"&&File.Exists(artifact.Path+".dvd-master.json"))Note(panel,DvdSafetyPolicy.DualLayerNotice);
             if (!ArtifactExists(artifact)) panel.Children.Add(new TextBlock { Text = "Datei/Ordner nicht mehr vorhanden. Laufwerk verbinden oder den Eintrag mit dem richtigen Pfad erneut importieren.", Foreground = B("#F5C66C"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
             panel.Children.Add(Btn("Speicherort öffnen", () => OpenArtifactFolder(artifact)));
         }
@@ -92,7 +92,7 @@ public sealed partial class MainWindow
             Choice(panel, "Geschwindigkeit", new[] { new Option("Automatisch (DVD-DL: niedrigste unterstützte Rate)", 0) }.Concat(selected.Speeds.Distinct().OrderBy(speed => speed).Select(speed => new Option($"{speed * 2048d / 1e6:0.0} MB/s", speed))), _archiveSpeed, value => _archiveSpeed = (int)value);
         }
         BurnVerificationChoice(panel);
-        Note(panel, "Brennen startet erst nach deiner ausdrücklichen Bestätigung. DVD-DL wird immer vollständig mit dem ISO verglichen. Das Abschließen der Disc wird bei einem Abbruchwunsch zuerst beendet.");
+        Note(panel, "Brennen startet erst nach deiner ausdrücklichen Bestätigung. Schichtgrenze und vollständiger Disc-Abschluss bleiben bei DVD-DL immer Pflicht. Ein Abbruchwunsch wartet den Disc-Abschluss ab.");
         _archiveBurn.IsEnabled = !_busy && artifact is { Kind: "ISO" } && ArtifactExists(artifact) && selected != null;
         _archiveCreateIso.IsEnabled = !_busy && artifact != null && artifact.Kind != "ISO" && ArtifactExists(artifact);
     }
@@ -148,7 +148,7 @@ public sealed partial class MainWindow
     {
         if (_busy || _exportPreparing || _archiveList.SelectedItem is not DiscArtifactInfo { Kind: "ISO" } artifact) return;
         var burner = _burners.FirstOrDefault(item => item.Id == _archiveRecorderId); if (burner == null) return;
-        var verification = artifact.SizeBytes>DvdSafetyPolicy.SingleLayerLimit&&File.Exists(artifact.Path+".dvd-master.json")?BurnVerificationMode.Full:_output.Verification; var speed = _archiveSpeed;
+        var verification = _output.Verification; var speed = _archiveSpeed;
         if (MessageBox.Show(this, $"ISO jetzt auf den eingelegten Rohling schreiben?\n\n{artifact.Name}\n{artifact.Path}\n\nBrenner: {burner.DisplayName}\nPrüfung: {BurnVerification.Label(verification)}\n\nDie Filme werden dabei nicht neu gerendert.", "Brennvorgang ausdrücklich starten", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         BurnResult? result=null;
         await RunArchiveJob("Vorhandenes ISO brennen · " + BurnVerification.Label(verification), async (progress, token) => { result=await _nativeBurner.BurnIsoAsync(artifact.Path, burner.Id, progress, token, verification, speed,RequestBurnMediaAsync); });

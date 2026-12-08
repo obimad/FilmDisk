@@ -4,7 +4,7 @@ const { spawnSync } = require('node:child_process');
 const helper = process.argv[2] || path.resolve(__dirname, '../tools/bin/dfburn.exe');
 // Pure argument diagnostics, no recorder creation, media queries, or physical reads.
 for (const [args, expected] of [
-  [[], 0], [['--verification', 'none'], 0], [['--verification', 'quick'], 1], [['--verification', 'full'], 2], [['--verify'], 2],
+  [[], 1], [['--verification', 'none'], 0], [['--verification', 'quick'], 1], [['--verification', 'full'], 2], [['--verify'], 2],
 ]) {
   const result = spawnSync(helper, ['verification-option', ...args], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stdout + result.stderr);

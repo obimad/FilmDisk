@@ -437,7 +437,7 @@ static bool ejectOption(int argc,wchar_t** argv) {return !hasFlag(argc,argv,L"--
 
 // Pure parsing: validate before creating any recorder or accessing a disc.
 static IMAPI_BURN_VERIFICATION_LEVEL verificationOption(int argc, wchar_t **argv) {
-  IMAPI_BURN_VERIFICATION_LEVEL result = IMAPI_BURN_VERIFICATION_NONE;
+  IMAPI_BURN_VERIFICATION_LEVEL result = IMAPI_BURN_VERIFICATION_QUICK;
   bool selected = false;
   for (int i = 2; i < argc; ++i) {
     if (!wcscmp(argv[i], L"--verify")) {
@@ -474,7 +474,6 @@ static DvdBurnOptions dvdOptions(int argc,wchar_t** argv,uint64_t size) {
   if(size/2048>UINT32_MAX)fail(E_INVALIDARG,"DVD-DL","DVD-DL-Abbild zu gross.");options.plan={(uint32_t)(size/2048),l0};options.plan.validate();options.present=true;return options;
 }
 static int burnDvdDlImage(const Disp& rec,const Disp& format,IStream* stream,const DvdBurnOptions& options,int argc,wchar_t** argv,int verification) {
-  verification=2;
   std::vector<uint32_t> speeds;auto value=format.get(L"SupportedWriteSpeeds");auto strings=safeArrayStrings(value);VariantClear(&value);
   for(auto& text:strings){auto rate=strtoll(text.c_str(),nullptr,10);if(rate>0&&rate<65536)speeds.push_back((uint32_t)rate);}
   if(speeds.empty())fail(E_FAIL,"DVD-DL","Der Brenner meldet keine unterstuetzte Schreibgeschwindigkeit.");
@@ -482,13 +481,13 @@ static int burnDvdDlImage(const Disp& rec,const Disp& format,IStream* stream,con
   if(!chosen.empty())speed=dvdNumber(chosen);
   else if(hasFlag(argc,argv,L"--speed"))fail(E_INVALIDARG,"DVD-DL","DVD-DL: Eine gemeldete Geschwindigkeit in Sektoren pro Sekunde waehlen.");
   if(std::find(speeds.begin(),speeds.end(),speed)==speeds.end())fail(E_INVALIDARG,"DVD-DL","Die gewaehlte Geschwindigkeit wird vom Brenner fuer diesen Rohling nicht unterstuetzt.");
-  emit("{\"type\":\"log\",\"message\":"+jstr("DVD+R DL: feste Schichtgrenze "+std::to_string(options.plan.l0)+" Sektoren; Schreibtempo "+std::to_string(speed)+" Sektoren/s. Wechselbereich wird immer geprueft.")+"}");
+  emit("{\"type\":\"log\",\"message\":"+jstr("DVD+R DL: feste Schichtgrenze "+std::to_string(options.plan.l0)+" Sektoren; Schreibtempo "+std::to_string(speed)+" Sektoren/s. Schichtgrenze und geschlossene Disc werden immer bestaetigt.")+"}");
   WindowsDvdDlDevice device(rec,stream,(LONG)speed,ejectOption(argc,argv));device.beginBurn();
   auto receipt=filmdisk::burnDvdDl(device,options.plan,verification,filmdisk::writeKBpsFromSectors(speed));
   emit("{\"type\":\"layer-break\",\"l0Sectors\":"+std::to_string(receipt.l0)+",\"verified\":true}");
   device.finishBurn();
   emit("{\"type\":\"progress\",\"phase\":\"completed\",\"fraction\":1}");
-  emit("{\"type\":\"done\",\"layerBreakVerified\":true,\"nwaVerified\":true,\"speedVerified\":true,\"verificationLevel\":2,\"l0Sectors\":"+std::to_string(receipt.l0)+",\"comparedSectors\":"+std::to_string(receipt.comparedSectors)+",\"ejected\":"+(device.ejected()?"true":"false")+",\"completionWarning\":"+jstr(device.ejectWarning())+"}");
+  emit("{\"type\":\"done\",\"layerBreakVerified\":true,\"nwaVerified\":true,\"speedVerified\":true,\"discClosedVerified\":true,\"verificationLevel\":"+std::to_string(receipt.verificationLevel)+",\"l0Sectors\":"+std::to_string(receipt.l0)+",\"comparedSectors\":"+std::to_string(receipt.comparedSectors)+",\"ejected\":"+(device.ejected()?"true":"false")+",\"completionWarning\":"+jstr(device.ejectWarning())+"}");
   return 0;
 }
 
@@ -501,7 +500,7 @@ static int cmdBurn(int argc, wchar_t **argv) {
   if (!GetFileAttributesExW(iso, GetFileExInfoStandard, &fa)) fail(HRESULT_FROM_WIN32(GetLastError()), "", "The ISO file could not be opened: " + utf8(iso));
   long long size = ((long long)fa.nFileSizeHigh << 32) | fa.nFileSizeLow;
   if (size % 2048) fail(E_INVALIDARG, "", "The ISO file is not a valid disc image (its size is not a multiple of 2048 bytes).");
-  auto options=dvdOptions(argc,argv,size);if(options.present)verificationLevel=IMAPI_BURN_VERIFICATION_FULL;auto imageStream=openImageStream(iso);
+  auto options=dvdOptions(argc,argv,size);auto imageStream=openImageStream(iso);
   STATSTG imageStat={};auto statHr=imageStream->Stat(&imageStat,STATFLAG_NONAME);if(FAILED(statHr))fail(statHr,"ISO-Groesse");
   if(imageStat.cbSize.QuadPart!=(ULONGLONG)size)fail(E_INVALIDARG,"ISO","Das ISO wurde waehrend der Vorbereitung veraendert.");
   const bool dvd=isDvdImage(imageStream.get());
@@ -647,6 +646,13 @@ int wmain(int argc, wchar_t **argv) {
       const auto level = verificationOption(argc, argv);
       emit("{\"type\":\"verification-option\",\"level\":" + std::to_string((int)level) + "}");
     }
+    else if (!wcscmp(argv[1], L"dvd-dl-verification-plan")) {
+      if((argc!=4&&argc!=6)||(argc==6&&wcscmp(argv[4],L"--verification")))fail(E_INVALIDARG,"","usage: dfburn dvd-dl-verification-plan <sectors> <L0> [--verification none|quick|full]");
+      filmdisk::DvdDlPlan plan{dvdNumber(utf8(argv[2])),dvdNumber(utf8(argv[3]))};plan.validate();auto level=verificationOption(argc,argv);
+      auto ranges=filmdisk::verificationRanges(plan,(int)level);uint64_t total=0;std::string array="[";
+      for(auto r:ranges){if(array.size()>1)array+=",";array+="{\"first\":"+std::to_string(r.first)+",\"end\":"+std::to_string(r.end)+"}";total+=r.end-r.first;}
+      array+="]";emit("{\"type\":\"dvd-dl-verification-plan\",\"noDeviceAccess\":true,\"level\":"+std::to_string((int)level)+",\"comparedSectors\":"+std::to_string(total)+",\"ranges\":"+array+"}");
+    }
     else if (!wcscmp(argv[1], L"completion-option")) {
       emit("{\"type\":\"completion-option\",\"eject\":"+std::string(ejectOption(argc,argv)?"true":"false")+",\"noDeviceAccess\":true}");
     }
@@ -663,7 +669,7 @@ int wmain(int argc, wchar_t **argv) {
       filmdisk::require(filmdisk::validRecorderClientName(filmdisk::RecorderClientName),"FilmDisk: Ungueltiger interner Name fuer den Laufwerkszugriff.");
       auto engine=Disp::create(L"IMAPI2.MsftWriteEngine2");IWriteEngine2* writer=nullptr;auto hr=engine.p->QueryInterface(__uuidof(IWriteEngine2),(void**)&writer);
       if(FAILED(hr))fail(hr,"DVD-DL Schreibmotor");writer->Release();
-      emit("{\"type\":\"dvd-dl-capabilities\",\"protocol\":3,\"fixedLayerBreak\":true,\"writeEngine\":true,\"completionEject\":true,\"safetyChecks\":true,\"clientNameValid\":true,\"noDeviceAccess\":true}");
+      emit("{\"type\":\"dvd-dl-capabilities\",\"protocol\":4,\"verificationModes\":true,\"fixedLayerBreak\":true,\"writeEngine\":true,\"completionEject\":true,\"safetyChecks\":true,\"clientNameValid\":true,\"noDeviceAccess\":true}");
     }
     else if (!wcscmp(argv[1], L"dvd-dl-lock-check")) {
       if(argc!=3)fail(E_INVALIDARG,"","usage: dfburn dvd-dl-lock-check <recorder-id|index|drive>");

@@ -10,7 +10,7 @@ const capabilities=spawnSync(helper,['dvd-dl-capabilities'],{encoding:'utf8',win
 assert.equal(capabilities.status,0,capabilities.stdout+capabilities.stderr);
 const capability=JSON.parse(capabilities.stdout.trim());assert.equal(capability.fixedLayerBreak,true);assert.equal(capability.noDeviceAccess,true);
 assert.equal(capability.clientNameValid,true);
-assert.equal(capability.protocol,3);assert.equal(capability.completionEject,true);assert.equal(capability.safetyChecks,true);
+assert.equal(capability.protocol,4);assert.equal(capability.completionEject,true);assert.equal(capability.safetyChecks,true);assert.equal(capability.verificationModes,true);
 if(process.argv[3]) {
   // Invalid recorder ID is a second safeguard: this cannot write a real disc.
   const missing=spawnSync(helper,['burn',process.argv[3],'__no_physical_recorder__'],{encoding:'utf8',windowsHide:true});

@@ -18,6 +18,7 @@ BurnVerificationChecks.Run(Check);
 DvdSafetyChecks.Run(Check);
 DvdBurnPlanChecks.Run(Check);
 BurnMessageChecks.Run(Check);
+if(args is ["--dvd-verification-helper",var verificationHelper])await DvdVerificationAgreementChecks.Run(verificationHelper,Check);
 if(args is ["--dvd-dl-plan",var dvdMaster])
 {
     var plan=await DvdSafetyPolicy.ValidateImageAsync(dvdMaster,new Progress<JobProgress>());

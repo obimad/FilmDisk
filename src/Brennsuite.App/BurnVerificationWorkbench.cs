@@ -9,13 +9,13 @@ public sealed partial class MainWindow
     {
         var choices = new[]
         {
-            new Option("Schnellprüfung · Stichprobe (Vorgabe)", BurnVerificationMode.Quick),
+            new Option("Schnellprüfung · Serie (Vorgabe)", BurnVerificationMode.Quick),
             new Option("Vollständige Datenprüfung", BurnVerificationMode.Full),
             new Option("Keine Datenprüfung", BurnVerificationMode.None)
         };
         if (compact) CompactChoice(panel, "Prüfung nach dem Brennen", choices, _output.Verification, value => SetBurnVerification((BurnVerificationMode)value));
         else Choice(panel, "Prüfung nach dem Brennen", choices, _output.Verification, value => SetBurnVerification((BurnVerificationMode)value));
-        Note(panel, BurnVerification.Description(_output.Verification)+" DVD-DL: vollständiger Datenvergleich ist verbindlich und kann länger dauern.");
+        Note(panel, BurnVerification.Description(_output.Verification)+" DVD-DL: Schichtgrenze und geschlossene Disc werden bei jeder Auswahl kontrolliert.");
     }
 
     private void SetBurnVerification(BurnVerificationMode mode, Action<UserSettings>? persist = null)

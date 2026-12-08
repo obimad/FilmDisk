@@ -20,5 +20,13 @@ internal static class BurnMessageChecks
         var missing=new BurnMessageState(2048,BurnVerificationMode.Quick,null,new Progress<JobProgress>());
         missing.ReadLine("{}");missing.ReadLine("{\"type\":\"progress\",\"phase\":\"writing\"}");missing.ReadLine("{\"type\":\"done\",\"ejected\":true}");
         check("Fehlende Pflichtfelder werden protokolliert, Prozessüberwachung läuft bis done weiter",missing.Failure!=null&&missing.Done);
+        foreach(var mode in Enum.GetValues<BurnVerificationMode>())
+        {
+            var plan=new DvdBurnPlan(6491701248,1635648,new string('a',64));
+            var success=new BurnMessageState(plan.ImageBytes,mode,plan,new Progress<JobProgress>());
+            success.ReadLine(System.Text.Json.JsonSerializer.Serialize(new{type="done",layerBreakVerified=true,nwaVerified=true,speedVerified=true,discClosedVerified=true,verificationLevel=(int)mode,l0Sectors=1635648,comparedSectors=plan.ExpectedComparedSectors(mode),ejected=true}));
+            check("Echte Meldungsverarbeitung akzeptiert bestätigte Auswahl "+mode,success.Done&&success.LayerConfirmed&&success.Failure==null&&!success.ShouldReportCancellation(true,0));
+            check("Erfolgstext beschreibt tatsächlichen Prüfumfang "+mode,mode switch{BurnVerificationMode.None=>plan.Completion(mode).Contains("Ohne Datenprüfung"),BurnVerificationMode.Quick=>plan.Completion(mode).Contains("Stichprobe"),_=>plan.Completion(mode).Contains("Vollständiger Datenvergleich erfolgreich")});
+        }
     }
 }

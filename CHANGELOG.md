@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.3.9
+
+- DVD-DL verwendet die tatsächlich gewählte Prüfstufe. Schnellprüfung ist die Vorgabe für Serien; Vollprüfung und keine Datenprüfung sind auswählbar. Ausdrücklich gespeicherte Einstellungen bleiben erhalten. Die bisherige stille Vollprüfungs-Ersetzung in Oberfläche, Core und nativem Modul entfällt.
+- Schnellprüfung: Anfang/Ende, acht verteilte Bereiche und 1 MiB beidseits der Schichtgrenze gegen ISO vergleichen. Beim aktuellen Master sind das 3.407.872 Bytes; Seek-/Anlaufzeiten kommen hinzu. Vollprüfung vergleicht alle ISO-Sektoren, keine Datenprüfung null Filmsektoren. Fehler in gelesenen Bereichen werden nicht übergangen.
+- In jeder Stufe verpflichtend: SHA256-gebundene gesperrte Masterquelle, feste Schichtgrenze vor und nach Brennen einschließlich physischer Geometrie, Schreibrate, exakte Schreibposition, Cache-/Track-/Disc-Abschluss und vollständig geschlossener Status. Geschützter Abschluss und automatischer Auswurf bleiben erhalten.
+- Vertrag 4 verhindert vermischte Helfer und falsche Quittungsstufen/-umfänge. Fortschritt und Erfolgsmeldungen benennen tatsächlichen Prüfumfang. Zusätzlicher gerätefreier Vergleich zwischen nativer und Core-Prüfbereichsberechnung.
+- Gleichzeitiges Brennen mit mehreren Laufwerken ist weiterhin keine Funktion der Oberfläche; pro Auftrag wird ein ausgewählter Brenner verwendet.
 ## 0.3.8
 
 - Beim bestätigten ISO-Brennstart erfolgt die Rohlingprüfung vor der vollständigen ISO-Prüfung. Bei fehlendem Rohling öffnet FilmDisk das ausgewählte Laufwerk und wartet im Einlegedialog; danach wird erneut geprüft. Alle Master-/Schichtgrenzen-/Prüfsummenkontrollen bleiben vor Schreibbeginn verpflichtend.

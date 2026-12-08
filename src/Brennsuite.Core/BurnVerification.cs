@@ -19,7 +19,7 @@ public static class BurnVerification
     public static string Description(BurnVerificationMode mode) => mode switch
     {
         BurnVerificationMode.None => "Keine zusätzliche Leseprüfung nach dem Schreiben. Schreibfehler werden weiterhin gemeldet.",
-        BurnVerificationMode.Quick => "Prüft Disc-Informationen und wenige Sektoren stichprobenartig. Kein vollständiger Dateivergleich.",
+        BurnVerificationMode.Quick => "Stichprobe für Serien. Bei DVD-DL: Anfang, Ende, verteilte Bereiche und beide Seiten der Schichtgrenze. Kein vollständiger Datenvergleich.",
         BurnVerificationMode.Full => "Liest die gesamte geschriebene Sitzung zurück und vergleicht Prüfsummen. Kann deutlich länger dauern.",
         _ => throw new ArgumentOutOfRangeException(nameof(mode))
     };

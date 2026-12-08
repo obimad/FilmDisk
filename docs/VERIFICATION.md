@@ -1,5 +1,12 @@
 # Prüfstand – 08.12.2026
 
+## Version 0.3.9 – wählbare DVD-DL-Prüfstufen
+
+Schnellprüfung ist Vorgabe; explizite Vollprüfung und keine Datenprüfung werden ohne stille Ersetzung bis zum nativen Brennprozess übergeben. Schichtgrenze, physische Geometrie, Schreibrate, Schreibposition und geschlossener Disc-/Sitzungsstatus bleiben in jeder Stufe Pflicht. Ohne Datenprüfung werden null Filmsektoren verglichen; die notwendigen Metadaten-/Abschlusskontrollen finden weiterhin statt. Eine Stichprobe wird nicht als vollständiger Lesbarkeitsnachweis bezeichnet.
+
+Regression zuerst fehlgeschlagen: None las weiterhin alle Daten und Quick wurde Full. Nach Korrektur bestehen 96 native Protokollprüfungen einschließlich falscher Schichtgrenze/offener Disc/unvollständiger Schreibposition in allen Stufen und eines Lesefehlers nach dem Schichtwechsel in Quick. Hinzu kommen 129 Core-Prüfungen; zwölf zusätzliche Native/Core-Vergleiche bestätigen identische Bereiche und Datenmengen bei vier Geometrien und allen drei Stufen, einschließlich überlappender Proben. Der aktuelle Master benötigt in Quick 1.664 Sektoren / 3.407.872 Bytes, in Full 3.169.776 Sektoren; None vergleicht keine Filmsektoren. Vertrag 4 verlangt gewählte Stufe, exakten Umfang und ausdrückliche Bestätigung geschlossener Disc und verwirft ältere Helfer.
+
+Der zuvor beobachtete physische Vollvergleich eines Prüflings mit 0.3.7 bestand am 08.12. um 18:28:42: L0 1.635.648 in beiden Angaben, Discstatus 2/Sitzungsstatus 3, 6.491.701.248 Bytes vollständig verglichen, Auswurf bestätigt, exit=0. Er benötigte 887,374 Sekunden für die Datenprüfung. Das ist ein getrennter physischer Vollprüfnachweis; die neue Quick-Ausgabe wird in diesem Arbeitslauf ausschließlich gerätefrei geprüft. Zielplayer-Abnahme bleibt separat. Keine Parallelbrennfunktion implementiert.
 ## Version 0.3.8 – Schublade bei fehlendem Rohling
 
 Die vorhandene Einlegevorbereitung konnte bei `CurrentPhysicalMediaType=UNKNOWN` und nicht unterstütztem Medium ohne NO_MEDIA-Ausnahme keinen leeren Zustand erkennen. Der native Auflistungsweg ergänzt in diesem Fall eine lesende TEST-UNIT-READY-Abfrage und nutzt eine gerätefrei geprüfte Klassifizierung: aktuelles NO MEDIUM bestätigt leer; Beschäftigung, zurückgestellte Fehler, ungültige Antworten und Medienwechsel bleiben unbekannt. Die Einlegevorbereitung wirft weiterhin nur das ausgewählte Laufwerk aus.

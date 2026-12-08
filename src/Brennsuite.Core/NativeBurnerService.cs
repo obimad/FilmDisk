@@ -52,7 +52,6 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
             token=>DvdSafetyPolicy.ValidateImageAsync(image.Path,progress,token),cancellationToken);
         if(dvdPlan!=null)
         {
-            verification=BurnVerificationMode.Full;
             var capabilities=await ProcessRunner.RunAsync(_helper,["dvd-dl-capabilities"],cancellationToken);
             using var capability=JsonDocument.Parse(capabilities);
             if(!SupportsDvdDl(capability.RootElement))throw new IOException("Das installierte Brennmodul unterstützt keine verbindliche DVD-DL-Schichtgrenze. FilmDisk vollständig aktualisieren; kein Brennstart.");
@@ -80,17 +79,17 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
         diagnostic.Write($"exit={process.ExitCode}; confirmedDone={messages.Done}; stderr={stderr}; protocolFailure={messages.Failure}");
         if(messages.ShouldReportCancellation(cancellationToken.IsCancellationRequested,process.ExitCode))throw new OperationCanceledException("Brennauftrag abgebrochen. Die Disc wurde nicht zur Verwendung freigegeben.",cancellationToken);
         var failure=messages.Failure;var done=messages.Done;var layerConfirmed=messages.LayerConfirmed;var ejected=messages.Ejected;var completionWarning=messages.CompletionWarning;var currentProgress=messages.CurrentProgress;
-        if(dvdPlan!=null&&done&&!layerConfirmed)failure??="DVD-DL: Schichtgrenze und Wechselbereich wurden vom Brennmodul nicht verbindlich bestätigt. Disc nicht verwenden.";
+        if(dvdPlan!=null&&done&&!layerConfirmed)failure??="DVD-DL: Pflichtkontrollen und gewählte Prüfstufe wurden vom Brennmodul nicht vollständig bestätigt. Disc nicht verwenden.";
         if(process.ExitCode!=0||failure!=null||!done)throw new IOException("Brennen fehlgeschlagen: "+(failure??stderr)
             + (currentProgress == null ? "" : "\nLetzter gemeldeter Schritt: " + currentProgress.Message)
             + (diagnostic.FilePath == null ? "" : "\nBrennprotokoll: " + diagnostic.FilePath));
-        var completion=dvdPlan==null?BurnVerification.Completion(verification):$"DVD+R DL geschrieben · Schichtgrenze {dvdPlan.L0Sectors:N0} Sektoren und Wechselbereich geprüft. "+(verification==BurnVerificationMode.Full?"Vollständiger Datenvergleich erfolgreich.":"Player-Prüfung vor Serienkopien erforderlich.");
+        var completion=dvdPlan==null?BurnVerification.Completion(verification):dvdPlan.Completion(verification);
         var result=new BurnResult(completion+(completionWarning.Length==0?" Schublade geöffnet.":" Hinweis: "+completionWarning),ejected,completionWarning);
         progress.Report(new(100,result.Message));return result;
     }
     public static List<string> BurnArguments(string image,string recorder,BurnVerificationMode verification,int speed,DvdBurnPlan? plan,long imageBytes)
     {
-        var args=new List<string>{"burn",image,recorder};args.AddRange(BurnVerification.Arguments(plan==null?verification:BurnVerificationMode.Full));
+        var args=new List<string>{"burn",image,recorder};args.AddRange(BurnVerification.Arguments(verification));
         if(speed>0)args.AddRange(["--speed-sectors",speed.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         if(plan!=null)args.AddRange(plan.Arguments(imageBytes));
         return args;
@@ -110,7 +109,8 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
         return (device,await validateImage(cancellationToken));
     }
     public static bool SupportsDvdDl(JsonElement value)=>value.TryGetProperty("type",out var kind)&&kind.GetString()=="dvd-dl-capabilities"
-        &&value.TryGetProperty("protocol",out var protocol)&&protocol.ValueKind==JsonValueKind.Number&&protocol.TryGetInt32(out var number)&&number==3
+        &&value.TryGetProperty("protocol",out var protocol)&&protocol.ValueKind==JsonValueKind.Number&&protocol.TryGetInt32(out var number)&&number==4
+        &&value.TryGetProperty("verificationModes",out var modes)&&modes.ValueKind==JsonValueKind.True
         &&value.TryGetProperty("safetyChecks",out var safety)&&safety.ValueKind==JsonValueKind.True
         &&value.TryGetProperty("fixedLayerBreak",out var fixedLayer)&&fixedLayer.ValueKind==JsonValueKind.True
         &&value.TryGetProperty("writeEngine",out var engine)&&engine.ValueKind==JsonValueKind.True
