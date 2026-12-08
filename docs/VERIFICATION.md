@@ -1,5 +1,13 @@
 # Prüfstand – 08.12.2026
 
+## Version 0.3.8 – Schublade bei fehlendem Rohling
+
+Die vorhandene Einlegevorbereitung konnte bei `CurrentPhysicalMediaType=UNKNOWN` und nicht unterstütztem Medium ohne NO_MEDIA-Ausnahme keinen leeren Zustand erkennen. Der native Auflistungsweg ergänzt in diesem Fall eine lesende TEST-UNIT-READY-Abfrage und nutzt eine gerätefrei geprüfte Klassifizierung: aktuelles NO MEDIUM bestätigt leer; Beschäftigung, zurückgestellte Fehler, ungültige Antworten und Medienwechsel bleiben unbekannt. Die Einlegevorbereitung wirft weiterhin nur das ausgewählte Laufwerk aus.
+
+Die gemeinsamen Brennvorbereitungen ordnen Auswurf/Einlegedialog/erneute Prüfung vor der vollständigen DVD-ISO-Prüfung an. Der tatsächliche Brennstart bleibt hinter allen Master-, Prüfsummen- und festen Schichtgrenzenprüfungen. Nach Einlegen eines Rohlings wird nicht ungeprüft geschrieben. Ein Abbruch im Einlegedialog verhindert die anschließende ISO-Prüfung.
+
+Regression zuerst fehlgeschlagen, danach 105 Core-Prüfungen und 60 native Adapter-/Medienzustands-/Abbruchgate-Prüfungen bestanden. Reproduzierter Ablauf: Geräteabfrage → Auswurf des ausgewählten Laufwerks → Einlegedialog → erneute Geräteabfrage → ISO-Prüfung. Bereitschaft, vorhandener passender Rohling, manueller Auswurf bei Fehler und unveränderte Auswahl bleiben durch die vorhandenen Tests abgesichert. Kein physischer Auswurf oder sonstiger optischer Gerätezugriff in diesem Arbeitslauf.
+
 ## Version 0.3.7 – DVD-DL-Kontrollen ohne neuen Rohling
 
 Testgetrieben ergänzt: alte Fähigkeiten/Teilquittungen, fehlender Adapter-Testbefehl und falsche Reihenfolge der Geschwindigkeitssteuerung wurden zuerst als Fehler reproduziert. Danach bestanden 71 native Protokollprüfungen, 50 Prüfungen der tatsächlich verwendeten portablen Adapterfunktionen, 23 Abschluss-/Bereinigungsprüfungen sowie die nativen Fehlercode- und Argumentprüfungen. Zusätzlich: 103 Core- und 182 WPF-Prüfungen sowie DVD-Sicherheits-, Layer- und Menüregressionen.

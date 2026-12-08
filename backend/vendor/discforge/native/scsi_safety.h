@@ -26,6 +26,14 @@ inline SenseInfo decodeSense(const uint8_t* bytes,size_t size) {
   return s;
 }
 enum class ReadyState { Ready, Waiting, Attention, Fatal };
+enum class MediaPresence {Unknown,Absent,Present};
+inline MediaPresence mediaPresence(bool transportOk,bool noMediaResult,const SenseInfo& sense) {
+  if(!sense.valid||sense.deferred)return MediaPresence::Unknown;
+  if(sense.key==2&&sense.asc==0x3a)return MediaPresence::Absent;
+  if(noMediaResult&&sense.empty)return MediaPresence::Absent;
+  if(transportOk&&sense.key<=1)return MediaPresence::Present;
+  return MediaPresence::Unknown;
+}
 inline ReadyState readiness(bool transportOk,const SenseInfo& s,bool afterWrite) {
   if(!s.valid||s.deferred)return ReadyState::Fatal;
   if(transportOk&&s.key<=1)return ReadyState::Ready;

@@ -259,6 +259,13 @@ static Disp openRecorder(const std::wstring &idOrIndex) {
   return rec;
 }
 
+// Read-only fallback: UNKNOWN media type alone must never mean "empty".
+static filmdisk::MediaPresence probeMediaPresence(const Disp& recorder) {
+  IDiscRecorder2Ex* ex=nullptr;auto hr=recorder.p->QueryInterface(__uuidof(IDiscRecorder2Ex),(void**)&ex);
+  if(FAILED(hr))return filmdisk::MediaPresence::Unknown;
+  BYTE cdb[6]={},sense[18]={};hr=ex->SendCommandNoData(cdb,6,sense,5);ex->Release();
+  return filmdisk::mediaPresence(SUCCEEDED(hr),hr==E_IMAPI_RECORDER_MEDIA_NO_MEDIA,filmdisk::decodeSense(sense,18));
+}
 static int cmdList() {
   auto ids = recorderIds();
   std::string out = "{\"type\":\"burners\",\"burners\":[";
@@ -297,6 +304,11 @@ static int cmdList() {
           try { curSpeed = (long)fmt.getInt(L"CurrentWriteSpeed"); } catch (ComError &) {}
         }
       } catch (ComError &e) { if (e.hr == E_IMAPI_RECORDER_MEDIA_NO_MEDIA) { present = false; stateKnown = true; } }
+      if(!present&&!stateKnown) {
+        auto presence=probeMediaPresence(rec);
+        stateKnown=presence!=filmdisk::MediaPresence::Unknown;
+        present=presence==filmdisk::MediaPresence::Present;
+      }
       std::string mname = present ? mediaName(media) : stateKnown ? "No disc" : "Drive not ready";
       if (present && !blank) mname += " (not blank)";
       item = "{\"index\":" + std::to_string(i) + ",\"id\":" + jstr(ids[i].c_str()) + ",\"name\":" + jstr(trim(name)) +

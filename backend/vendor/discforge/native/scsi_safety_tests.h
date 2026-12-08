@@ -28,6 +28,18 @@ inline int runScsiSafetyTests() {
   WriteProgressWatchdog watch(100,1000);test(!watch.expired(1099));watch.advance(500,10);watch.advance(800,10);test(!watch.expired(1499));test(watch.expired(1500));test(!watch.expired(2500));
   {WriteLifecycle life;test(life.finish()==WriteState::Running&&!life.stall()&&!life.running());}
   {WriteLifecycle life;test(life.stall()&&!life.stall()&&life.finish()==WriteState::Stalled&&!life.running());}
+  {std::vector<uint8_t> v(18);auto sense=decodeSense(v.data(),v.size());
+    test(mediaPresence(true,false,sense)==MediaPresence::Present);
+    test(mediaPresence(false,false,sense)==MediaPresence::Unknown);
+    test(mediaPresence(false,true,sense)==MediaPresence::Absent);
+    v[0]=0x70;v[7]=10;v[2]=2;v[12]=0x3a;sense=decodeSense(v.data(),18);
+    test(mediaPresence(true,false,sense)==MediaPresence::Absent);test(mediaPresence(false,false,sense)==MediaPresence::Absent);
+    v[0]=0x71;test(mediaPresence(false,false,decodeSense(v.data(),18))==MediaPresence::Unknown);
+    v[0]=0x70;v[12]=4;test(mediaPresence(false,false,decodeSense(v.data(),18))==MediaPresence::Unknown);
+    v[2]=6;v[12]=0x28;test(mediaPresence(false,false,decodeSense(v.data(),18))==MediaPresence::Unknown);
+    v[2]=2;v[12]=0x3a;test(mediaPresence(false,true,decodeSense(v.data(),13))==MediaPresence::Unknown);
+    v={0x72,2,0x3a,2,0,0,0,0};test(mediaPresence(true,false,decodeSense(v.data(),8))==MediaPresence::Absent);
+  }
   return passed;
 }
 }

@@ -41,6 +41,13 @@ internal static class BurnMediaChecks
         access=new Fake([empty],[]);var disconnected=false;
         try{await BurnMediaPreparation.PrepareAsync(access,"selected",100,(_,_)=>Task.FromResult(true),new Progress<JobProgress>());}catch(IOException){disconnected=true;}
         check("Abgezogenes Laufwerk führt nicht zum Brennen auf einem anderen Gerät",disconnected&&access.Ejected.SequenceEqual(["selected"]));
+
+        access=new Fake([empty],[ready]);
+        var prepared=await NativeBurnerService.PrepareImageForBurnAsync(access,"selected",100,(_,_)=>{access.Events.Add("prompt");return Task.FromResult(true);},new Progress<JobProgress>(),_=>{access.Events.Add("image-check");return Task.FromResult<DvdBurnPlan?>(null);});
+        check("Schublade und Einlegedialog kommen vor der langen ISO-Prüfung",prepared.Device.Id=="selected"&&access.Events.SequenceEqual(["query","eject:selected","prompt","query","image-check"]));
+        access=new Fake([empty]);var validated=false;cancelled=false;
+        try{await NativeBurnerService.PrepareImageForBurnAsync(access,"selected",100,(_,_)=>Task.FromResult(false),new Progress<JobProgress>(),_=>{validated=true;return Task.FromResult<DvdBurnPlan?>(null);});}catch(OperationCanceledException){cancelled=true;}
+        check("Abbruch beim Einlegen startet weder ISO-Prüfung noch Brennen",cancelled&&!validated&&access.Events.SequenceEqual(["query","eject:selected"]));
     }
     private sealed class Fake(params List<BurnerInfo>[] states):IBurnerMediaAccess
     {

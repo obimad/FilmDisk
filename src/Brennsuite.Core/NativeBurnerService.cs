@@ -48,7 +48,8 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
         if(image.Kind!="ISO")throw new InvalidOperationException("Zum Brennen eine ISO-Datei auswählen.");
         await using var imageLock=new FileStream(image.Path,FileMode.Open,FileAccess.Read,FileShare.Read);
         if(imageLock.Length!=image.SizeBytes)throw new IOException("Das ISO wurde während der Vorbereitung verändert. Bitte erneut auswählen.");
-        var dvdPlan=await DvdSafetyPolicy.ValidateImageAsync(image.Path,progress,cancellationToken);
+        var (device,dvdPlan)=await PrepareImageForBurnAsync(this,recorderId,image.SizeBytes,requestMedia,progress,
+            token=>DvdSafetyPolicy.ValidateImageAsync(image.Path,progress,token),cancellationToken);
         if(dvdPlan!=null)
         {
             verification=BurnVerificationMode.Full;
@@ -56,11 +57,6 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
             using var capability=JsonDocument.Parse(capabilities);
             if(!SupportsDvdDl(capability.RootElement))throw new IOException("Das installierte Brennmodul unterstützt keine verbindliche DVD-DL-Schichtgrenze. FilmDisk vollständig aktualisieren; kein Brennstart.");
         }
-        BurnerInfo device;
-        if(requestMedia!=null)device=await BurnMediaPreparation.PrepareAsync(this,recorderId,image.SizeBytes,requestMedia,progress,cancellationToken);
-        else device=(await GetBurnersAsync(cancellationToken)).FirstOrDefault(b=>BurnMediaPreparation.Matches(b,recorderId))??throw new IOException("Der ausgewählte Brenner ist nicht angeschlossen.");
-        if(!device.IsBlank)throw new IOException("Bitte einen leeren, beschreibbaren Rohling einlegen. Vorhandene Daten werden nicht gelöscht.");
-        if(device.FreeBytes>0&&device.FreeBytes<image.SizeBytes)throw new IOException("Das ISO-Abbild passt nicht auf den eingelegten Rohling.");
         cancellationToken.ThrowIfCancellationRequested();
         var args=BurnArguments(image.Path,device.Id,verification,speed,dvdPlan,imageLock.Length);
         using var diagnostic = new BurnDiagnosticLog();
@@ -98,6 +94,20 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
         if(speed>0)args.AddRange(["--speed-sectors",speed.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         if(plan!=null)args.AddRange(plan.Arguments(imageBytes));
         return args;
+    }
+    public static async Task<(BurnerInfo Device,DvdBurnPlan? Plan)> PrepareImageForBurnAsync(IBurnerMediaAccess access,string recorderId,long imageBytes,
+        Func<BurnMediaPrompt,CancellationToken,Task<bool>>? requestMedia,IProgress<JobProgress> progress,
+        Func<CancellationToken,Task<DvdBurnPlan?>> validateImage,CancellationToken cancellationToken=default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var device=requestMedia!=null
+            ?await BurnMediaPreparation.PrepareAsync(access,recorderId,imageBytes,requestMedia,progress,cancellationToken)
+            :(await access.GetBurnersAsync(cancellationToken)).FirstOrDefault(b=>BurnMediaPreparation.Matches(b,recorderId))??throw new IOException("Der ausgewählte Brenner ist nicht angeschlossen.");
+        if(!device.MediaStateKnown)throw new IOException("Das ausgewählte Laufwerk ist noch nicht bereit. Bitte warten und erneut prüfen.");
+        if(!device.MediaPresent||!device.MediaSupported||!device.IsBlank)throw new IOException("Bitte einen leeren, beschreibbaren Rohling einlegen. Vorhandene Daten werden nicht gelöscht.");
+        if(device.FreeBytes>0&&device.FreeBytes<imageBytes)throw new IOException("Das ISO-Abbild passt nicht auf den eingelegten Rohling.");
+        cancellationToken.ThrowIfCancellationRequested();
+        return (device,await validateImage(cancellationToken));
     }
     public static bool SupportsDvdDl(JsonElement value)=>value.TryGetProperty("type",out var kind)&&kind.GetString()=="dvd-dl-capabilities"
         &&value.TryGetProperty("protocol",out var protocol)&&protocol.ValueKind==JsonValueKind.Number&&protocol.TryGetInt32(out var number)&&number==3

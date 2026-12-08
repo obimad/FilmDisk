@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.3.8
+
+- Beim bestätigten ISO-Brennstart erfolgt die Rohlingprüfung vor der vollständigen ISO-Prüfung. Bei fehlendem Rohling öffnet FilmDisk das ausgewählte Laufwerk und wartet im Einlegedialog; danach wird erneut geprüft. Alle Master-/Schichtgrenzen-/Prüfsummenkontrollen bleiben vor Schreibbeginn verpflichtend.
+- Wenn Windows nur „Medientyp unbekannt“ meldet, wird der Medienzustand mit TEST UNIT READY geklärt. Nur bestätigtes NO MEDIUM gilt als leer. Beschäftigte Laufwerke, Medienwechsel, zurückgestellte Fehler und weiterhin unklare Antworten führen nicht zum automatischen Auswurf.
+- Gerätefreie Regressionen für Medienerkennung, Einlege-/ISO-Prüfreihenfolge und Abbruch ergänzt. Kein optisches Gerät wurde für die Entwicklungstests angesprochen.
+
 ## 0.3.7
 
 - DVD-DL: Sense-Antworten im festen und Deskriptorformat prüfen und roh protokollieren. Zurückgestellte Fehler werden als solche ausgewiesen; der aktuelle Leseauftrag wird dann nicht als sichere Ursprungsadresse bezeichnet. Medienwechsel/Reset nach Schreibbeginn verhindert eine Freigabe.
