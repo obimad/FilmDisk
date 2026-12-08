@@ -53,6 +53,7 @@ public sealed class ExistingDiscService
     {
         var source=await InspectAsync(folder,cancellationToken);
         if(source.Kind=="ISO")throw new InvalidOperationException("Diese Datei ist bereits ein ISO-Abbild.");
+        if(source.Kind=="DVD-Ordner"&&source.SizeBytes>DvdSafetyPolicy.SingleLayerLimit)throw new InvalidDataException(DvdSafetyPolicy.DualLayerNotice);
         isoPath=System.IO.Path.GetFullPath(isoPath);
         if(isoPath.StartsWith(source.Path.TrimEnd('\\','/')+System.IO.Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new IOException("Bitte die ISO außerhalb des fertigen Disc-Ordners speichern.");
         if(File.Exists(isoPath))throw new IOException("Die Zieldatei existiert bereits. Bitte einen anderen Namen wählen.");

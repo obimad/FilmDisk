@@ -6,6 +6,7 @@ import sys
 import time
 
 image = Path(sys.argv[1]).resolve(strict=True)
+expected_count = int(sys.argv[2]) if len(sys.argv) > 2 else 2
 if image.suffix.lower() != '.iso':
     raise SystemExit('A local test ISO is required')
 vlc = Path(os.environ.get('ProgramFiles', 'C:/Program Files')) / 'VideoLAN/VLC'
@@ -29,15 +30,15 @@ try:
     api('libvlc_media_player_play', integer, [ptr])(player)
     time.sleep(1.5)
     count = api('libvlc_media_player_get_chapter_count_for_title', integer, [ptr, integer])(player, 1)
-    assert count == 2, f'Expected two authored chapters, received {count}'
-    print('PASS DVD title contains the two chapters from the visual editor', flush=True)
+    assert count == expected_count, f'Expected {expected_count} authored chapters, received {count}'
+    print(f'PASS DVD title contains {count} authored chapters', flush=True)
     navigate(player, 2)
     time.sleep(.15)
     navigate(player, 0)
     deadline = time.monotonic() + 1.2
     while time.monotonic() < deadline:
-        if get_title(player) == 1 and get_chapter(player) == 1:
-            print('PASS menu chapter button starts title 1, chapter 2', flush=True)
+        if get_title(player) == 1 and get_chapter(player) == expected_count - 1:
+            print(f'PASS menu chapter button starts title 1, chapter {expected_count}', flush=True)
             break
         time.sleep(.03)
     else:

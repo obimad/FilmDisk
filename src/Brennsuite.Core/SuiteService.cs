@@ -50,6 +50,7 @@ public sealed class SuiteService
     }
     public async Task ExportAsync(DiscProject p,OutputRequest request,Func<string,Task> renderMenus,IProgress<JobProgress> progress,CancellationToken cancellationToken = default,Func<BurnMediaPrompt,CancellationToken,Task<bool>>? requestMedia=null)
     {
+        var dvdSafetyErrors=DvdSafetyPolicy.ValidateOutput(p,request);if(dvdSafetyErrors.Count>0)throw new InvalidDataException(string.Join("\n",dvdSafetyErrors));
         var errors = ProjectValidator.Validate(p);
         errors.AddRange(ProjectValidator.ValidateOutput(request,request.Kind == OutputKind.Burn ? await GetRecordersAsync(cancellationToken) : []));
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n",errors));

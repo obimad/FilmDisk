@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict');
+const {resolveChapterTimes,assertSingleLayer,inspectMpegVideo}=require('./dvd-safety.cjs');
+const keys=[0,.6,1.2,1.8,2.4,3];
+assert.deepEqual(resolveChapterTimes([0,1.2,1.24,2.4],keys),[0,1.2,1.2,2.4]);
+assert.deepEqual(resolveChapterTimes([1.4,1.4000000000000001],keys),[1.2,1.2]);
+assert.throws(()=>resolveChapterTimes([NaN],keys),/Kapitel/);
+assert.throws(()=>resolveChapterTimes([1],[]),/Einsprung/);
+assert.doesNotThrow(()=>assertSingleLayer(4_000_000_000));
+assert.throws(()=>assertSingleLayer(6_491_156_480),/Dual-Layer/);
+const valid=inspectMpegVideo();valid.feed(Buffer.from([0,0,1,0xb3,1,2,3,4,0,0,1,0xb8]));valid.finish();
+const missing=inspectMpegVideo();missing.feed(Buffer.from([0,0,1,0xb3,1,0,0,1,0xb8]));
+assert.throws(()=>missing.feed(Buffer.from([0,0,1,0xb8])),/Sequenzheader/);
+const split=inspectMpegVideo();split.feed(Buffer.from([0,0]));split.feed(Buffer.from([1,0xb3,3,4,0]));split.feed(Buffer.from([0,1,0xb8]));split.finish();
+console.log('PASS DVD: gemeinsame Kapitelbasis, Fließkomma-/GOP-Zusammenfall, Decoderheader über Paketgrenzen und sichere Dual-Layer-Sperre');

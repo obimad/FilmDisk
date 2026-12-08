@@ -14,6 +14,17 @@ await ChapterChecks.Run(Check);
 Check("Vollprüfung besitzt eine ausdrückliche Anzeige ohne vorgetäuschten Lesefortschritt", core.GetType("Brennsuite.Core.BurnProgressTracker") != null && typeof(JobProgress).GetProperty("Indeterminate") != null);
 BurnProgressChecks.Run(Check);
 BurnVerificationChecks.Run(Check);
+DvdSafetyChecks.Run(Check);
+if (args is ["--dvd-safety", var acceptedDvd, var rejectedDvd])
+{
+    var fileProgress = new Progress<JobProgress>();
+    await DvdSafetyPolicy.ValidateImageAsync(acceptedDvd, fileProgress);
+    Check("Ausgelieferter Node-Dateiprüfer bestätigt korrigierte DVD ohne Recorder", true);
+    var refusedDvd = false;
+    try { await DvdSafetyPolicy.ValidateImageAsync(rejectedDvd, fileProgress); }
+    catch (InvalidDataException ex) { refusedDvd = ex.Message.Contains("Dual-Layer") || ex.Message.Contains("Sequenzheader"); }
+    Check("Dateiprüfer übermittelt DVD-Sperre sauber an Core ohne Recorder", refusedDvd);
+}
 var fastDvdInput=new MediaInfo{Codec="h264",Width=1920,Height=1080,Fps=25,PixelFormat="yuv420p",BitRate=22_000_000,ColorTransfer="bt709"};
 var probePolicy=core.GetType("Brennsuite.Core.AnalysisPolicy");
 Check("Vollprüfung wird für ohnehin umzukodierende SDR-Dateien geplant übersprungen",probePolicy!=null && (bool)probePolicy.GetMethod("NeedsFullScan")!.Invoke(null,[fastDvdInput,DiscFormat.Dvd,EncodingPolicy.Automatic,true])! == false);

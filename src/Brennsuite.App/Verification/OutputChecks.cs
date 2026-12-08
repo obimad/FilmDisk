@@ -52,6 +52,12 @@ internal static class OutputChecks
         var expander = (Expander)Field("_detailsExpander");
         assert(!expander.IsExpanded && expander.Content == Field("_log"), "Verlauf und technische Details sind standardmäßig eingeklappt statt laufend sichtbar");
         var properties = (StackPanel)Field("_outputProperties");
+        var currentProject = (DiscProject)Field("_project");
+        var capacity = Controls(properties).OfType<ComboBox>().Single(combo => combo.Items.Cast<object>().Any(option => Equals(Value(option), 8.5)));
+        capacity.SelectedIndex = 1;
+        assert(currentProject.CapacityGb == 8.5 && Controls(properties).OfType<TextBlock>().Any(text => text.Text.Contains("vorläufig gesperrt")), "DVD-DL-Auswahl zeigt vor dem Start die ISO-/Brennsperre");
+        currentProject.CapacityGb = 4.7; Call("OutputProperties");
+        assert(!Controls(properties).OfType<TextBlock>().Any(text => text.Text.Contains("vorläufig gesperrt")), "DVD 4,7 GB entfernt die DL-Sperrmeldung");
         assert(!Controls(properties).OfType<ComboBox>().Any(combo => combo.Items.Cast<object>().Any(option => Equals(Value(option), "NightBlue"))), "Die Ausgabe enthält keine globale Oberflächenwahl mehr");
         assert(Controls(properties).OfType<Expander>().Single(item => Equals(item.Header, "Erweiterte Kodieroptionen")).IsExpanded == false, "Manuelle Engine und Qualitätsoptionen sind standardmäßig eingeklappt");
         var settingsSaved = new List<string>(); var settings = (Window)Call("CreateSettingsDialog", (Action<UserSettings>)(settingsValue => settingsSaved.Add(settingsValue.SurfaceTheme)))!;

@@ -45,6 +45,7 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
         var verificationArguments = BurnVerification.Arguments(verification);
         var image=await new ExistingDiscService().InspectAsync(isoPath,cancellationToken);
         if(image.Kind!="ISO")throw new InvalidOperationException("Zum Brennen eine ISO-Datei auswählen.");
+        await DvdSafetyPolicy.ValidateImageAsync(image.Path,progress,cancellationToken);
         BurnerInfo device;
         if(requestMedia!=null)device=await BurnMediaPreparation.PrepareAsync(this,recorderId,image.SizeBytes,requestMedia,progress,cancellationToken);
         else device=(await GetBurnersAsync(cancellationToken)).FirstOrDefault(b=>BurnMediaPreparation.Matches(b,recorderId))??throw new IOException("Der ausgewählte Brenner ist nicht angeschlossen.");

@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.3.2
+
+- Wiederholte MPEG-2-Sequenzheader an DVD-Video-Einsprüngen ergänzen, auch bei Quick Sync sowie Menü- und Introclips. Geschlossene GOPs ausdrücklich anfordern.
+- Kapitel und Menübuttons nach dem Multiplexen auf dieselben tatsächlichen Video-Einsprungpunkte abbilden. Zusammenfallende Marken erhalten gemeinsame Ziele; endgültige Kapitelanzahl und Positionen gegen die erzeugte IFO prüfen. Aufgelöste Ziele stehen im lokalen `result.json`.
+- DVD-Videostartinformationen vor Ausgabefreigabe und vor dem Brennen vorhandener Images prüfen. Die Prüfung liest lokale Dateien, keine Rohlinge, und zeigt ihren Fortschritt. Fehler verhindern einen vermeintlichen Erfolg.
+- DVD-DL für ISO und Brennen vorläufig gesperrt: zuverlässiges Layer-Break-Mastering und physische Player-Abnahme fehlen weiterhin. DVD 4,7 GB bleibt verfügbar; DVD-DL-Ordner sind nur Zwischenmaterial für externes Mastering. Hinweis vor langer Kodierung und auch im Disc-Archiv.
+- DVD-Ordner werden im Archiv mit dem DVD-spezifischen ISO9660-/UDF-1.02-Writer verpackt.
+
 ## 0.3.1
 
 - Drei Brennprüfstufen: Schnellprüfung (Stichprobe) als Vorgabe, vollständige Datenprüfung und keine Datenprüfung. Auswahl in beiden Brennwegen, lokal gespeichert und im Ergebnis eindeutig benannt.

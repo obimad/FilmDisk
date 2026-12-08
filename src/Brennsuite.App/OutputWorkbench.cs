@@ -163,6 +163,7 @@ public sealed partial class MainWindow
         var media = _project.Media.FirstOrDefault(item => message.StartsWith(item.Name + ":", StringComparison.Ordinal) || message.StartsWith(item.Name + " ·", StringComparison.Ordinal) || message.Contains(": " + item.Name + " ·", StringComparison.Ordinal));
         if (media != null && message.StartsWith(media.Name, StringComparison.Ordinal)) text = message[(media.Name.Length + 1)..].ToLowerInvariant();
         var role = media?.Role switch { MediaRole.MainFilm => "Hauptfilm", MediaRole.Bonus => "Bonusclip", MediaRole.Intro => "Intro", _ => "Film" };
+        if(text.StartsWith("dvd-abbild"))return "DVD-Abbild wird auf Video-Einsprungpunkte geprüft.";
         if (text.StartsWith("disc geschrieben")) return message;
         if (text.Contains("fertig:") || text.Contains("ausgabe fertig") || text.Contains("disc-dateien gespeichert")) return "Ausgabe abgeschlossen.";
         if (text.Contains("iso")) return "ISO-Datei wird erstellt.";

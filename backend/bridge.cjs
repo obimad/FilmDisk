@@ -10,6 +10,7 @@ const {buildPlan,snapChapters,lockDvdIntro,patchBlurayPlaylist}=require('./plans
 const {encodeTitle,encodeMenu}=require('./encode.cjs');
 const {durationWeights}=require('./progress.cjs');
 const {validateMenuNavigation}=require('./dvd-navigation.cjs');
+const {assertSingleLayer,resolveEncodedChapters,validateTitleChapters,validateDvdFolder}=require('./dvd-safety.cjs');
 const root=path.resolve(__dirname,'..');
 function emit(percent,message,stagePercent=null){process.stdout.write(JSON.stringify({percent,message,stagePercent})+'\n');}
 function css(color){return /^#[0-9a-f]{8}$/i.test(color)?'#'+color.slice(3)+color.slice(1,3):color;}
@@ -67,6 +68,7 @@ async function authorDvd(ctx,tools,p,plan,titles,intro,menus,out,work){
   xml+=titleset(titles,false);if(intro)xml+=titleset([intro],true);xml+='</dvdauthor>';
   const file=path.join(work,'dvdauthor.xml');fs.writeFileSync(file,xml);
   await run(ctx,tools.dvdauthor,['-x',file],{env:{VIDEO_FORMAT:p.Pal?'PAL':'NTSC'}});
+  validateTitleChapters(out,titles);
   ctx.log(`DVD-Menünavigation geprüft: ${validateMenuNavigation(path.join(out,'VIDEO_TS','VIDEO_TS.VOB'))} NAV-Pakete mit gültigen Buttons.`);
   if(intro&&p.LockIntro)lockDvdIntro(out,2);
 }
@@ -74,6 +76,7 @@ async function authorDvd(ctx,tools,p,plan,titles,intro,menus,out,work){
 async function main(){
   const job=JSON.parse(fs.readFileSync(process.argv[2],'utf8').replace(/^\uFEFF/,''));
   const p=job.project,output=job.output,work=guardWork(job.work),menuDir=path.resolve(job.menuDir);
+  if(p.Format==='Dvd'&&p.CapacityGb>4.7&&output.Kind!=='Folder')assertSingleLayer(p.CapacityGb*1e9);
   if(menuDir!==path.join(work,'menus'))throw Error('Menüordner liegt außerhalb des Jobs.');
   for(const m of p.Media){safeId(m.Id);local(m.Path);}
   for(const page of p.Menus){safeId(page.Id);if(page.BackgroundPath)local(page.BackgroundPath);if(page.AudioPath)local(page.AudioPath);for(const e of page.Elements){safeId(e.Id);if(e.ImagePath)local(e.ImagePath);}}
@@ -85,7 +88,7 @@ async function main(){
   const ctx=new JobContext({onLog:message=>emit(percent,message,stageFraction)});
   const cancel=()=>{ctx.cancel();};process.on('SIGINT',cancel);process.on('SIGTERM',cancel);
   snapChapters(p,job.decisions,message=>emit(percent,message));
-  const plan=buildPlan(p),caps=job.capabilities;
+  let plan=buildPlan(p);const caps=job.capabilities;
   const totalDuration=p.Media.reduce((s,m)=>s+m.Info.DurationSeconds,0);
   const audioBudget=Math.max(1,...p.Media.map(m=>m.Info.AudioStreams?.filter(a=>a.Enabled).length||1))*448000;
   const budget=Math.floor((p.CapacityGb*1e9*.90*8/Math.max(1,totalDuration)-audioBudget)/1000);
@@ -103,6 +106,11 @@ async function main(){
     const explicit=p.Menus.findIndex(pg=>pg.Id===m.ReturnMenuId),linked=plan.pages.findIndex(pg=>pg.buttons.some(b=>b.action.type==='play'&&b.action.title===t.number));
     t.returnPageIndex=explicit>=0?explicit:Math.max(0,linked);t.explicitReturn=explicit>=0?explicit:null;
     if(t.intro)intro=t;else titles.push(t);
+  }
+  if(p.Format==='Dvd'){
+    update(75,'DVD-Kapitel mit tatsächlichen Video-Einsprüngen abgleichen …');
+    await resolveEncodedChapters(ctx,tools,p,titles,message=>emit(percent,message));
+    plan=buildPlan(p);titles.forEach((title,index)=>title.chapters=plan.chapters.get(plan.films[index].Id));
   }
   const menus=[];
   for(let n=0;n<plan.pages.length;n++){
@@ -124,6 +132,10 @@ async function main(){
     await bd.authorBluray(ctx,tools,authorProject,{titles:all,menuPages:menus,menuOpts:{duration:15},popup:null},authored,work,f=>update(88+6*f,'Blu-ray-Struktur und Menünavigation …'));
     if(intro&&p.LockIntro){for(const sub of ['','BACKUP']){const f=path.join(authored,'BDMV',sub,'PLAYLIST',String(intro.clipNum).padStart(5,'0')+'.mpls');fs.writeFileSync(f,patchBlurayPlaylist(fs.readFileSync(f)));}}
   }
+  if(p.Format==='Dvd'){
+    update(93,'DVD-Video und Decoder-Einsprungpunkte prüfen …');
+    await validateDvdFolder(authored,ctx,f=>update(93+f*.8,'DVD-Video und Decoder-Einsprungpunkte prüfen …',f*100));
+  }
   ctx.check();const size=dirSize(authored);
   if(size>p.CapacityGb*1e9*.99)throw Error(`Disc-Struktur ist ${(size/1e9).toFixed(2)} GB groß und passt nicht auf ${p.CapacityGb} GB. Keine automatische Qualitätsänderung.`);
   update(94,'Disc-Dateien fertigstellen');const finalPath=path.resolve(output.Path);
@@ -131,6 +143,7 @@ async function main(){
     if(fs.existsSync(finalPath)&&fs.readdirSync(finalPath).length)throw Error('Ausgabeordner ist nicht leer.');
     fs.cpSync(authored,finalPath,{recursive:true,errorOnExist:true,force:false});
   }else{
+    if(p.Format==='Dvd')assertSingleLayer(size);
     if(fs.existsSync(finalPath)&&!output.Overwrite)throw Error('Zieldatei existiert bereits.');
     const partial=finalPath+'.partial';
     if(fs.existsSync(partial))throw Error('Eine unvollständige Ausgabe existiert bereits: '+partial);
@@ -141,7 +154,7 @@ async function main(){
       ctx.check();fs.renameSync(partial,finalPath);
     }catch(error){emit(percent,'Ausgabe unvollständig; .partial bleibt zur Prüfung erhalten.');throw error;}
   }
-  fs.writeFileSync(path.join(work,'result.json'),JSON.stringify({format:p.Format,size,output:finalPath,introLocked:!!intro&&p.LockIntro,isoUdf:p.Format==='Dvd'?'1.02':'2.50'},null,2));
+  fs.writeFileSync(path.join(work,'result.json'),JSON.stringify({format:p.Format,size,output:finalPath,introLocked:!!intro&&p.LockIntro,isoUdf:p.Format==='Dvd'?'1.02':'2.50',...(p.Format==='Dvd'?{resolvedDvdChapters:plan.films.map(m=>({id:m.Id,name:m.Name,seconds:plan.chapters.get(m.Id)}))}:{})},null,2));
   clearInterval(heartbeat);emit(100,'Ausgabe fertig: '+finalPath);
 }
 if(require.main===module)main().catch(error=>{emit(0,'FEHLER: '+error.message);process.stderr.write(error.stack+'\n');process.exitCode=1;});

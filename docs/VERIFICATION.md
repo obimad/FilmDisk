@@ -1,4 +1,23 @@
-# Prüfstand – 04.12.2026
+# Prüfstand – 08.12.2026
+
+## Version 0.3.2 – DVD-Video und Kapitel
+
+Die Prüfung der wiedergefundenen Original-DVD-ISO bestätigte fehlende Sequenzheader an späteren Video-Einstiegen. Ihr Hauptfilm besitzt 29 Kapitel und 29 Zellen; der Ein-Zellen-Befund eines älteren Zwischenstands gilt dafür nicht. Details: [Original-ISO](reviews/2026-12-08-original-dvd-iso-review.md), [Codeprüfung und Reproduktionen](reviews/2026-12-07-dvd-dual-layer-review.md). Die Originaldatei blieb unverändert. Kein optisches Gerät wurde abgefragt, kein Image gemountet, keine Brennung gestartet.
+
+Korrektur: `dump_extra=freq=keyframe` beim DVD-Multiplexen von Titeln und Menüs, geschlossene GOPs bei Neukodierung. FFprobe liest die tatsächlichen Schlüsselbildzeiten des gemultiplexten Videos. Projektmarken und Buttonzeiten werden im isolierten Backend-Auftrag gemeinsam aufgelöst, zusammenfallende Ziele zusammengeführt und der Menüplan neu aufgebaut. Die endgültige IFO muss mit Anzahl und Zeitpositionen der geplanten Kapitel übereinstimmen. Ein Paketparser prüft anschließend die MPEG-Videonutzdaten aller VOB-Gruppen auf wiederholte Sequenzheader vor jedem GOP. Dies ist keine vollständige DVD-Spezifikationszertifizierung und keine vollständige Dekodierung aller Bilder.
+
+Gerätefreie Regressionen:
+
+- `node backend/dvd-safety-test.cjs`: GOP-/Fließkomma-Aliase, ungültige Zeiten, Header über Paketgrenzen, fehlende Header und DL-Grenze.
+- `node backend/dvd-safety-integration.cjs <ffmpeg.exe>`: echte Backend-Pipeline mit PAL/NTSC und jeweils CPU/Quick Sync; nahe Kapitel werden korrekt zusammengeführt. PAL-QSV enthält außerdem Intro, Bonus und zwei Menüs. Endgültige IFO, unabhängige Bilddekodierung ab Kapitel 2 und direkte ISO-Dateiprüfung bestehen. Falsch geplante vier Kapitel werden vom IFO-Abgleich zurückgewiesen.
+- `python tests/chapter-playback.py <neutrale-pal-cpu-Test.iso> 3`: libVLC meldet drei Kapitel; der Menübutton startet tatsächlich Titel 1, Kapitel 3.
+- Core-Regeln und WPF-STA-Tests ohne geladenes Hauptfenster: DL-Sperre für ISO/Brennen, erlaubter Ordnerzwischenstand, DVD 4,7 GB und Blu-ray unverändert erlaubt; Kapazitätsauswahl zeigt den Sperrhinweis unmittelbar.
+- Die Original-DVD-ISO mit 6.491.156.480 Byte wird vom neuen Dateiprüfer bereits an der DL-Grenze zurückgewiesen. Das ist eine Ausgabesperre, keine nachträgliche Reparatur dieser Datei.
+- Der alte synthetische QSV-DVD-Ordner scheitert gezielt am fehlenden Sequenzheader; der korrigierte Ordner wird über `disc-tools.cjs` erneut als DVD-ISO verpackt und besteht die Dateiprüfung. Der Core ruft den Dateiprüfer mit der gebündelten Node-Runtime auf und bestätigt sowohl Erfolg als auch saubere Fehlerrückgabe. Die vorherigen Analyse-/Parser-Abbruchregressionen bestehen mit der neuen Distribution ebenfalls.
+
+Release-Publish 0.3.2 erfolgreich. Backend-Dateien der Distribution stimmen per SHA256 mit der geprüften Quelle überein. Beide Desktop-Verknüpfungen zeigen auf den getrennten neuen Ordner; die ISO-Verknüpfung behält `--no-burner-probe`. Kein Start der normalen Anwendung oder Austausch einer laufenden Runtime.
+
+DVD-DL bleibt für ISO und physisches Brennen absichtlich gesperrt. Die Sperre gilt im Export vor der Analyse, beim Verpacken vorhandener DVD-Ordner und beim Brennen bestehender DVD-Abbilder vor einer Geräteabfrage. Große DVD-Ordner sind nur für externes Layer-Break-Mastering zugelassen. Kein Nachweis eines korrigierten physischen Schichtwechsels und keine Freigabe auf Wohnzimmerplayern. Eine neue vollständige Nutzerfilm-ISO wurde nicht erzeugt.
 
 ## Version 0.3.1 – Prüfstufen und Intro-Analyse
 

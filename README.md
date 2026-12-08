@@ -4,7 +4,9 @@ Native deutschsprachige Windows-Anwendung für eigene Filmprojekte, gestaltbare 
 
 ## Starten
 
-Die Desktop-Verknüpfung **FilmDisk** oder `Start-FilmDisk.cmd` starten. Die aktuelle Distribution liegt getrennt unter `artifacts/releases/FilmDisk-0.3.1`; dieses Verzeichnis zusammenlassen. Dort liegen Programm, lokale Authoring-Engine und Werkzeuge. Für diesen Rechner wird die vorhandene .NET-8-Desktoplaufzeit verwendet; Administratorrechte sind nicht nötig. Ältere Projekte mit der Endung `.brennsuite.json` bleiben lesbar.
+Die Desktop-Verknüpfung **FilmDisk** oder `Start-FilmDisk.cmd` starten. Die aktuelle Distribution liegt getrennt unter `artifacts/releases/FilmDisk-0.3.2`; dieses Verzeichnis zusammenlassen. Dort liegen Programm, lokale Authoring-Engine und Werkzeuge. Für diesen Rechner wird die vorhandene .NET-8-Desktoplaufzeit verwendet; Administratorrechte sind nicht nötig. Ältere Projekte mit der Endung `.brennsuite.json` bleiben lesbar.
+
+**DVD-DL ist in 0.3.2 für ISO und Brennen vorläufig gesperrt.** Das betrifft auch vorhandene große DVD-ISOs im Archiv. Die Video- und Kapitelfehler sind korrigiert; zuverlässiges physisches Layer-Break-Mastering ist weiterhin offen. DVD 4,7 GB kann ausgegeben werden. Ein DVD-DL-Disc-Ordner dient ausschließlich als Zwischenmaterial für externes Mastering und anschließende Player-Abnahme. Alte fehlerhafte Abbilder müssen neu authored werden; unverändertes erneutes Brennen repariert sie nicht.
 
 Wenn ein anderes Programm den Brenner benutzt: **FilmDisk ISO – ohne Brennerabfrage** beziehungsweise `Start-FilmDisk-ISO.cmd` verwenden. Dieser Start übergibt `--no-burner-probe`: keine automatische Brennererkennung und kein Laden möglicher Disc-Archivquellen beim Start oder nach dem ISO-Export. Die Encoder werden weiterhin geprüft. „Hardware prüfen“ und „Aktualisieren“ im Disc-Archiv lösen eine ausdrücklich gewählte Geräteabfrage aus und sollten während der fremden Brennung nicht benutzt werden. Dieser Start beendet keinen anderen Auftrag und startet keine Brennung.
 
@@ -56,6 +58,8 @@ Der Fortschritt zeigt Gesamtauftrag und aktuellen Arbeitsschritt getrennt. Im no
 Buttons und andere Objekte mit Strg-Klick oder über die Ebenenliste mehrfach auswählen. Raster und magnetisches Einrasten lassen sich einschalten; Hilfslinien zeigen gemeinsame Kanten und Mittelpunkte. Ausrichten arbeitet auf der Auswahl. Beim gleichmäßigen Verteilen bleiben erster und letzter Button stehen, die freien Zwischenräume werden gleich groß. Der Inspector trennt Position, Button, Schrift und Aktion. Schrift- oder Buttonformat gezielt auf Auswahl, Seite oder alle Menüseiten übertragen. Ziele und Positionen bleiben dabei erhalten. Buttonfläche und Schrift besitzen getrennte Transparenzwerte.
 
 Bei kopiertem Video werden Kapitel auf den vorherigen geeigneten Einsprungpunkt gelegt. Der Editor zeigt verfügbare Abweichungen nach einer vollständigen Analyse, das Ausgabeprotokoll nennt die tatsächliche Anpassung.
+
+Bei DVD wird zusätzlich das fertig gemultiplexte Video geprüft, auch nach Neukodierung oder Bildratenwechsel. Kapitel und Menübuttons verwenden dessen gemeinsame Einsprungpunkte; zusammenfallende Marken werden zusammengeführt. `result.json` protokolliert die aufgelösten Ziele. Die ursprünglichen Projektmarken bleiben gespeichert. Wiederholte Sequenzheader ermöglichen den Decoderstart an späteren GOPs. Vor erfolgreicher Ausgabe werden Kapitelpositionen gegen die IFO und die Startinformationen aller Video-GOPs geprüft. Beim Brennen vorhandener DVD-Images erfolgt die Dateiprüfung vor jeder Brennerabfrage; sie ist unabhängig von der anschließenden wählbaren Rohlingprüfung und verändert diese nicht.
 
 ## Menü- und Formatgrenzen
 

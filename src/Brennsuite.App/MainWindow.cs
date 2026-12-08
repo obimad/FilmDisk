@@ -517,7 +517,7 @@ public sealed partial class MainWindow : Window
         var disc = CompactPair(panel);
         CompactChoice(disc.Left, "Disc-Format", new[] { new Option("DVD-Video · SD", DiscFormat.Dvd), new Option("Blu-ray · Full HD", DiscFormat.BluRay), new Option("Ultra HD Blu-ray · 4K", DiscFormat.Uhd) }, _project.Format, value => { _project.Format = (DiscFormat)value; _project.CapacityGb = _project.Format == DiscFormat.Dvd ? 4.7 : _project.Format == DiscFormat.BluRay ? 25 : 66; Dirty(); OutputProperties(); UpdateHardwareText(); });
         var capacities = _project.Format == DiscFormat.Dvd ? new[] { 4.7, 8.5 } : _project.Format == DiscFormat.BluRay ? new[] { 25d, 50d } : new[] { 66d, 100d };
-        CompactChoice(disc.Right, "Rohling-Kapazität", capacities.Select(x => new Option(x.ToString("0.#", CultureInfo.CurrentCulture) + " GB", x)), _project.CapacityGb, value => { _project.CapacityGb = (double)value; Dirty(); });
+        CompactChoice(disc.Right, "Rohling-Kapazität", capacities.Select(x => new Option(x.ToString("0.#", CultureInfo.CurrentCulture) + " GB", x)), _project.CapacityGb, value => { _project.CapacityGb = (double)value; Dirty(); OutputProperties(); });
         var video = CompactPair(panel);
         CompactChoice(video.Left, "Videonorm (DVD)", new[] { new Option("PAL · 25 Bilder/s", true), new Option("NTSC · 29,97 Bilder/s", false) }, _project.Pal, value => { _project.Pal = (bool)value; Dirty(); });
         CompactChoice(video.Right, "Kodierung", new[] { new Option("Automatisch", EncodingPolicy.Automatic), new Option("Nie neu kodieren", EncodingPolicy.Never), new Option("Immer neu kodieren", EncodingPolicy.Always) }, _project.EncodingPolicy, value => { _project.EncodingPolicy = (EncodingPolicy)value; Dirty(); });
@@ -527,6 +527,8 @@ public sealed partial class MainWindow : Window
         advanced.Expanded += (_, _) => _advancedOutputExpanded = true; advanced.Collapsed += (_, _) => _advancedOutputExpanded = false; panel.Children.Add(advanced);
         Check(panel, "Startintro gegen Überspringen sperren", _project.LockIntro, value => { _project.LockIntro = value; Dirty(); }); ((CheckBox)panel.Children[^1]).Margin = new Thickness(0, 3, 0, 6);
         CompactChoice(panel, "Ausgabe", new[] { new Option("ISO-Image (ohne Laufwerk)", OutputKind.Iso), new Option("Disc-Ordner", OutputKind.Folder), new Option("Auf Rohling brennen", OutputKind.Burn) }, _output.Kind, value => { _output.Kind = (OutputKind)value; _output.Path = Path.Combine(_project.OutputFolder, SafeName(_project.Name) + (_output.Kind == OutputKind.Folder ? "-Disc" : ".iso")); OutputProperties(); });
+        if (_project.Format == DiscFormat.Dvd && _project.CapacityGb > 4.7)
+            Note(panel, _output.Kind == OutputKind.Folder ? "DVD-DL: Disc-Ordner nur für externes Layer-Break-Mastering. Noch keine Freigabe für physische Player." : DvdSafetyPolicy.DualLayerNotice);
         FolderField(panel, "ISO-/Ausgabeordner", false); FolderField(panel, "Disc-/Arbeitsdateien", true); OutputFileField(panel);
         if (_output.Kind == OutputKind.Burn)
         {
@@ -592,7 +594,7 @@ public sealed partial class MainWindow : Window
     {
         Keyboard.ClearFocus();
         _output.WorkDirectory = _project.WorkFolder; RememberFolders();
-        var errors = ProjectValidator.Validate(_project).Concat(ProjectValidator.ValidateOutput(_output, _recorders)).ToList();
+        var errors = DvdSafetyPolicy.ValidateOutput(_project,_output).Concat(ProjectValidator.Validate(_project)).Concat(ProjectValidator.ValidateOutput(_output, _recorders)).ToList();
         if (errors.Count > 0) { MessageBox.Show(this, string.Join("\n", errors), "Projekt bitte vervollständigen", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         if (_project.EncodingPolicy == EncodingPolicy.Automatic)
         {
@@ -622,6 +624,7 @@ public sealed partial class MainWindow : Window
             await _service.ExportAsync(_project, _output, folder => MenuRenderer.RenderAsync(_project, folder), progress, _job.Token,RequestBurnMediaAsync);
             progress.Flush(); _progress.Value = 100; _totalStatus.Text = "Gesamtfortschritt · 100 %"; EndStageProgress("Phase abgeschlossen · 100 %", true); _status.Text = "Ausgabe erfolgreich erstellt."; _boundedOutputLog.Append("Ausgabe erfolgreich erstellt: " + _output.Path); _log.Text = _boundedOutputLog.ToString(); if (_probeBurnersAtStartup) await LoadArchive();
             var outcome = _output.Kind == OutputKind.Burn ? BurnVerification.Completion(_output.Verification) : "Die Disc-Ausgabe wurde erfolgreich erstellt.";
+            if(_output.Kind==OutputKind.Folder&&_project.Format==DiscFormat.Dvd&&_project.CapacityGb>4.7)outcome="DVD-DL-Masterordner erstellt. Vor dem Brennen sind externes Layer-Break-Mastering und eine Player-Abnahme erforderlich.";
             MessageBox.Show(this, outcome + "\n" + _output.Path, "FilmDisk", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (OperationCanceledException) { EndStageProgress("Phase abgebrochen."); _status.Text = "Export abgebrochen."; _boundedOutputLog.Append("Vom Benutzer abgebrochen."); _log.Text = _boundedOutputLog.ToString(); }

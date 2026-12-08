@@ -20,7 +20,7 @@ function encoderArgs(format,engine,caps,bitrate,fps,hdr='',quality='High',peakKb
   const g=String(Math.round(fps));
   if(format==='Dvd'){
     const intel=engine!=='Cpu'&&caps.IntelMpeg2;
-    return ['-c:v',intel?'mpeg2_qsv':'mpeg2video',...(intel?['-preset',quality==='Fast'?'fast':quality==='Balanced'?'medium':'slow']:['-mbd',quality==='Fast'?'simple':quality==='Balanced'?'bits':'rd','-trellis',quality==='Fast'?'0':'1']),'-b:v',`${bitrate}k`,'-maxrate',`${peakKbps}k`,'-bufsize',intel?'1792k':'1835008','-g',g==='25'?'15':'18','-bf','2',...(intel?[]:['-flags','+cgop','-sc_threshold','1000000000']),'-pix_fmt',intel?'nv12':'yuv420p','-aspect','16:9','-f','mpeg2video'];
+    return ['-c:v',intel?'mpeg2_qsv':'mpeg2video',...(intel?['-preset',quality==='Fast'?'fast':quality==='Balanced'?'medium':'slow']:['-mbd',quality==='Fast'?'simple':quality==='Balanced'?'bits':'rd','-trellis',quality==='Fast'?'0':'1']),'-b:v',`${bitrate}k`,'-maxrate',`${peakKbps}k`,'-bufsize',intel?'1792k':'1835008','-g',g==='25'?'15':'18','-bf','2','-flags','+cgop',...(intel?[]:['-sc_threshold','1000000000']),'-pix_fmt',intel?'nv12':'yuv420p','-aspect','16:9','-f','mpeg2video'];
   }
   const uhd=format==='Uhd',nv=(engine==='Automatic'||engine==='Nvidia')&&(uhd?caps.NvidiaHevc:caps.NvidiaH264)&&!hdr;
   if(nv)return ['-c:v',uhd?'hevc_nvenc':'h264_nvenc','-preset',quality==='Fast'?'p4':quality==='Balanced'?'p5':'p6','-tune','hq','-rc','vbr','-multipass','qres','-spatial-aq','1','-b:v',`${bitrate}k`,'-maxrate',uhd?'90000k':'38000k','-bufsize',uhd?'90000k':'30000k','-profile:v',uhd?'main10':'high','-level:v',uhd?'5.1':'4.1','-bluray-compat','1','-aud','1','-g',g,'-bf','3','-b_ref_mode','disabled','-pix_fmt',uhd?'p010le':'yuv420p',...(uhd?['-tier','high']:[]),'-f',uhd?'hevc':'h264'];
@@ -65,7 +65,7 @@ async function encodeTitle(ctx,tools,project,caps,media,decision,work,index,bitr
     await runFfmpeg(ctx,tools,[...args,file],info.DurationSeconds,`${media.Name}: Tonspur ${a.Index}`,tick(.8+.15*trackIndex/selected.length,.15/selected.length,''));tracks.push({file,lang,codec:pcm?'lpcm':'ac3'});
   }
   if(!tracks.length){await runFfmpeg(ctx,tools,['-y','-hide_banner','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t',N(info.DurationSeconds),'-c:a','ac3','-b:a','192k',audio],info.DurationSeconds,`${media.Name}: stille Tonspur`,tick(.8,.15,''));tracks.push({file:audio,lang:'und',codec:'ac3'});}
-  if(dvd){const mpg=path.join(work,`title_${index}.mpg`);await runFfmpeg(ctx,tools,['-y','-hide_banner','-fflags','+genpts','-r',fpsText,'-i',video,...tracks.flatMap(a=>['-i',a.file]),'-map','0:v',...tracks.flatMap((_,j)=>['-map',`${j+1}:a`]),'-c','copy','-f','dvd','-muxrate','10080000',mpg],info.DurationSeconds,`${media.Name}: Bild und Ton zusammenführen`,tick(.95,.05,''));return {mpg,audio:tracks,subs:[],fps,duration:info.DurationSeconds};}
+  if(dvd){const mpg=path.join(work,`title_${index}.mpg`);await runFfmpeg(ctx,tools,['-y','-hide_banner','-fflags','+genpts','-r',fpsText,'-i',video,...tracks.flatMap(a=>['-i',a.file]),'-map','0:v',...tracks.flatMap((_,j)=>['-map',`${j+1}:a`]),'-c','copy','-bsf:v','dump_extra=freq=keyframe','-f','dvd','-muxrate','10080000',mpg],info.DurationSeconds,`${media.Name}: Bild und Ton zusammenführen`,tick(.95,.05,''));return {mpg,audio:tracks,subs:[],fps,duration:info.DurationSeconds};}
   onProgress(1,`${media.Name}: Bild und Ton vorbereitet`);
   return {video,videoCodec:codec,audio:tracks,subs:[],fps,duration:info.DurationSeconds};
 }
@@ -82,7 +82,7 @@ async function encodeMenu(ctx,tools,p,caps,page,png,work,index,onProgress=()=>{}
   if(motion&&!page.AudioPath){const probe=await run(ctx,tools.ffprobe||tools.ffmpeg.replace(/ffmpeg(\.exe)?$/i,'ffprobe$1'),['-v','error','-select_streams','a','-show_entries','stream=index','-of','json',page.BackgroundPath],{capture:true});backgroundAudio=JSON.parse(probe.stdout).streams?.length>0;}
   const ain=page.AudioPath?['-stream_loop','-1','-i',page.AudioPath]:backgroundAudio?['-stream_loop','-1','-ss',N(page.BackgroundStart),'-i',page.BackgroundPath]:['-f','lavfi','-i','anullsrc=r=48000:cl=stereo'];
   await runFfmpeg(ctx,tools,['-y','-hide_banner',...ain,'-vn','-t',N(duration),'-c:a','ac3','-b:a','192k','-ar','48000','-ac','2',audio],duration,`Menü ${page.Name}: Ton`,(f,s)=>onProgress(.8+.15*f,s,f*100));
-  if(dvd){const mpg=path.join(work,`menu_${index}.mpg`);await runFfmpeg(ctx,tools,['-y','-hide_banner','-fflags','+genpts','-r',fpsText,'-i',video,'-i',audio,'-c','copy','-f','dvd','-muxrate','10080000',mpg],duration,`Menü ${page.Name}: Bild und Ton zusammenführen`,(f,s)=>onProgress(.95+.05*f,s,f*100));return {mpg};}
+  if(dvd){const mpg=path.join(work,`menu_${index}.mpg`);await runFfmpeg(ctx,tools,['-y','-hide_banner','-fflags','+genpts','-r',fpsText,'-i',video,'-i',audio,'-c','copy','-bsf:v','dump_extra=freq=keyframe','-f','dvd','-muxrate','10080000',mpg],duration,`Menü ${page.Name}: Bild und Ton zusammenführen`,(f,s)=>onProgress(.95+.05*f,s,f*100));return {mpg};}
   onProgress(1,`Menü ${page.Name}: fertig`);
   return {video,audio,spec:{width:w,height:h,fps,codec:uhd?'hevc':'h264',igWidth:1920,igHeight:1080}};
 }
