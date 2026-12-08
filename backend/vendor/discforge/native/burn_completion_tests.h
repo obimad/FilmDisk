@@ -33,9 +33,9 @@ inline int runBurnCompletionTests() {
     auto cleanup=[&]{c.finish([&](A a){actions.push_back(a);if(a==bad)throw std::runtime_error("cleanup failure");},[&](A,std::exception_ptr){++warnings;});};
     try {throw std::runtime_error("original verification failure");}
     catch(const std::runtime_error& e){cleanup();test(std::string(e.what())=="original verification failure");}
-    cleanup();test(warnings==1&&actions.back()==A::ReleaseExclusive);
+    cleanup();test(warnings==1&&(bad==A::Ready?actions==std::vector<A>{A::Ready}:actions.back()==A::ReleaseExclusive));
     test(c.ejected==(bad==A::EnableMcn||bad==A::ReleaseExclusive));
-    if(bad==A::Ready)test(std::find(actions.begin(),actions.end(),A::AllowRemoval)==actions.end());
+    if(bad==A::Ready)test(std::find(actions.begin(),actions.end(),A::AllowRemoval)==actions.end()&&c.mcn&&c.locked);
   }
   return passed;
 }

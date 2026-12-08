@@ -67,37 +67,23 @@ public sealed class NativeBurnerService : IBurnerMediaAccess
         diagnostic.Write($"ISO={image.Path}; bytes={image.SizeBytes}; recorder={device.Id}; verification={verification}; speedSectors={speed}");
         var start=new ProcessStartInfo(_helper){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};foreach(var arg in args)start.ArgumentList.Add(arg);
         using var process=new Process{StartInfo=start};if(!process.Start())throw new IOException("Windows-Brennmodul konnte nicht gestartet werden.");
+        var messages=new BurnMessageState(image.SizeBytes,verification,dvdPlan,progress);
         using var cancel=cancellationToken.Register(()=>
         {
             progress.Report(new(0,"Brenn-Abbruch angefordert; Windows schließt den Vorgang kontrolliert ab …"));
             try{process.StandardInput.WriteLine("cancel");process.StandardInput.Flush();}catch(IOException){}
-            if(dvdPlan==null)_=Task.Run(async()=>{await Task.Delay(120000);try{if(!process.HasExited)process.Kill(true);}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}});
+            if(messages.MayForceTerminate)_=Task.Run(async()=>{await Task.Delay(120000);try{if(!process.HasExited)process.Kill(true);}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}});
         });
-        string? failure=null;string completionWarning="";bool done=false,layerConfirmed=false,ejected=false;double last=0;
-        var burnProgress = new BurnProgressTracker(image.SizeBytes, verification: verification); JobProgress? currentProgress = null;
         var errors=process.StandardError.ReadToEndAsync();
         while(await process.StandardOutput.ReadLineAsync().ConfigureAwait(false) is {} line)
         {
             diagnostic.Write(line);
-            using var doc=JsonDocument.Parse(line);var e=doc.RootElement;var type=e.GetProperty("type").GetString();
-            if(type=="error")failure=(e.GetProperty("message").GetString()??"")+(e.TryGetProperty("code",out var code)?" · "+code.GetString():"");
-            if(type=="done")
-            {
-                done=true;layerConfirmed=dvdPlan?.Confirms(e,verification)??true;
-                completionWarning=e.TryGetProperty("completionWarning",out var warning)?warning.GetString()??"":"";
-                ejected=e.TryGetProperty("ejected",out var opened)&&opened.ValueKind==JsonValueKind.True;
-                if(!ejected&&completionWarning.Length==0)completionWarning="Die Schubladenöffnung wurde nicht bestätigt. Bitte manuell öffnen.";
-            }
-            if(type=="progress")
-            {
-                currentProgress = burnProgress.Read(e); last = currentProgress.Percent;
-                progress.Report(currentProgress);
-            }
-            else if(type=="log"||type=="warning")progress.Report(new(last,e.GetProperty("message").GetString()??"") { Indeterminate = currentProgress?.Indeterminate ?? false });
+            messages.ReadLine(line);
         }
         await process.WaitForExitAsync();var stderr=await errors;
-        diagnostic.Write($"exit={process.ExitCode}; confirmedDone={done}; stderr={stderr}");
-        cancellationToken.ThrowIfCancellationRequested();
+        diagnostic.Write($"exit={process.ExitCode}; confirmedDone={messages.Done}; stderr={stderr}; protocolFailure={messages.Failure}");
+        if(messages.ShouldReportCancellation(cancellationToken.IsCancellationRequested,process.ExitCode))throw new OperationCanceledException("Brennauftrag abgebrochen. Die Disc wurde nicht zur Verwendung freigegeben.",cancellationToken);
+        var failure=messages.Failure;var done=messages.Done;var layerConfirmed=messages.LayerConfirmed;var ejected=messages.Ejected;var completionWarning=messages.CompletionWarning;var currentProgress=messages.CurrentProgress;
         if(dvdPlan!=null&&done&&!layerConfirmed)failure??="DVD-DL: Schichtgrenze und Wechselbereich wurden vom Brennmodul nicht verbindlich bestätigt. Disc nicht verwenden.";
         if(process.ExitCode!=0||failure!=null||!done)throw new IOException("Brennen fehlgeschlagen: "+(failure??stderr)
             + (currentProgress == null ? "" : "\nLetzter gemeldeter Schritt: " + currentProgress.Message)

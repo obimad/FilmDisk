@@ -122,17 +122,17 @@ inline DvdDlReceipt burnDvdDl(DvdDlDevice& device, const DvdDlPlan& plan, int ve
   auto header=device.get({0x5a,8,0x2a,0,0,0,0,0,8,0},8);
   require(header.size()==8,"DVD-DL: Geschwindigkeitsantwort unvollstaendig.");auto length=uint32_t((header[0]<<8)|header[1])+2;
   require(length>=38&&length<=4096,"DVD-DL: Keine pruefbare Schreibgeschwindigkeit.");
-  require(currentWriteKBps(device.get({0x5a,8,0x2a,0,0,0,0,uint8_t(length>>8),uint8_t(length),0},length))==writeKBps,"DVD-DL: Bestaetigte Schreibgeschwindigkeit weicht von der Vorgabe ab. Kein Schreibstart.");
+  require(matchesWriteSpeed(currentWriteKBps(device.get({0x5a,8,0x2a,0,0,0,0,uint8_t(length>>8),uint8_t(length),0},length)),writeKBps),"DVD-DL: Bestaetigte Schreibgeschwindigkeit weicht von der Vorgabe ab. Kein Schreibstart.");
   device.cancelCheck(); device.writeImage(plan);
   device.beginFinalization();
   device.progress("finalizing");
   device.waitReady();
-  track=device.get({0x52,1,0,0,0,1,0,0,36,0},36);
-  require(track.size()==36&&track[2]==1&&track[3]==1&&(track[7]&1)&&be32(track,8)==0&&be32(track,12)==plan.sectors,"DVD-DL: Schreibposition unvollstaendig oder unerwartet. Kein erfolgreicher Abschluss bestaetigt.");
   // Drain the drive's asynchronous cache, then confirm the synchronous flush
   // before closing track and session. No overlapping finalization commands.
   finishDvdCommand(device,{0x35,2,0,0,0,0,0,0,0,0},30);
   finishDvdCommand(device,{0x35,0,0,0,0,0,0,0,0,0},180);
+  track=device.get({0x52,1,0,0,0,1,0,0,36,0},36);
+  require(track.size()==36&&track[2]==1&&track[3]==1&&(track[7]&1)&&be32(track,8)==0&&be32(track,12)==plan.sectors,"DVD-DL: Schreibposition unvollstaendig oder unerwartet. Kein erfolgreicher Abschluss bestaetigt.");
   finishDvdCommand(device,{0x5b,1,1,0,0,1,0,0,0,0},30);
   finishDvdCommand(device,{0x5b,1,5,0,0,0,0,0,0,0},30);
   info=discInformation(device);

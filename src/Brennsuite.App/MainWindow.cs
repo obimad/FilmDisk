@@ -622,14 +622,15 @@ public sealed partial class MainWindow : Window
         try
         {
             using var progress = OutputProgress();
-            var burnResult=await _service.ExportAsync(_project, _output, folder => MenuRenderer.RenderAsync(_project, folder), progress, _job.Token,RequestBurnMediaAsync);
+            var exportRequest=new OutputRequest{Kind=_output.Kind,Path=_output.Path,Recorder=_output.Recorder,Overwrite=_output.Overwrite,WorkDirectory=_output.WorkDirectory,Verification=effectiveVerification};
+            var burnResult=await _service.ExportAsync(_project, exportRequest, folder => MenuRenderer.RenderAsync(_project, folder), progress, _job.Token,RequestBurnMediaAsync);
             progress.Flush(); _progress.Value = 100; _totalStatus.Text = "Gesamtfortschritt · 100 %"; EndStageProgress("Phase abgeschlossen · 100 %", true); _status.Text = "Ausgabe erfolgreich erstellt."; _boundedOutputLog.Append("Ausgabe erfolgreich erstellt: " + _output.Path); _log.Text = _boundedOutputLog.ToString(); if (_probeBurnersAtStartup) await LoadArchive();
             var outcome = burnResult?.Message ?? "Die Disc-Ausgabe wurde erfolgreich erstellt.";
             if(_output.Kind==OutputKind.Folder&&_project.Format==DiscFormat.Dvd&&_project.CapacityGb>4.7)outcome="DVD-DL-Masterordner erstellt. Vor dem Brennen sind externes Layer-Break-Mastering und eine Player-Abnahme erforderlich.";
             if(_output.Kind==OutputKind.Iso&&_project.Format==DiscFormat.Dvd&&File.Exists(_output.Path+".dvd-master.json"))outcome="DVD+R-DL-Master-ISO erstellt. Die Datei .dvd-master.json enthält Layer-Break und SHA256. Physische Player-Abnahme steht aus; noch keine Freigabe zur Verteilung.";
             MessageBox.Show(this, outcome + "\n" + _output.Path, "FilmDisk", MessageBoxButton.OK, string.IsNullOrEmpty(burnResult?.CompletionWarning)?MessageBoxImage.Information:MessageBoxImage.Warning);
         }
-        catch (OperationCanceledException) { EndStageProgress("Phase abgebrochen."); _status.Text = "Export abgebrochen."; _boundedOutputLog.Append("Vom Benutzer abgebrochen."); _log.Text = _boundedOutputLog.ToString(); }
+        catch (OperationCanceledException) { EndStageProgress("Phase abgebrochen."); _status.Text = _output.Kind==OutputKind.Burn?"Brennen oder Prüfung abgebrochen. Disc nicht zur Verwendung freigegeben.":"Export abgebrochen."; _boundedOutputLog.Append(_status.Text); _log.Text = _boundedOutputLog.ToString(); }
         catch (Exception ex) { EndStageProgress("Phase beendet · Fehler"); _status.Text = "Export fehlgeschlagen."; _boundedOutputLog.Append("FEHLER: " + ex.Message); _log.Text = _boundedOutputLog.ToString(); Error(ex); }
         finally { _busy = false; _job.Dispose(); _job = null; _cancel.IsEnabled = false; }
     }

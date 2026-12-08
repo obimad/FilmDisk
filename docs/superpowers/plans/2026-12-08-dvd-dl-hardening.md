@@ -15,10 +15,10 @@ Vom Nutzer am 08.12.2026 nach Ursachenanalyse und Claude-Review ausdrücklich zu
 
 ## Prüfliste
 
-- [ ] Regressionsprüfungen rot reproduziert
-- [ ] Native Kontrollen und Adapterfunktionen korrigiert
-- [ ] Core-Abbruch/Quittung und tatsächliche UI-Prüfstufe korrigiert
-- [ ] Tests einschließlich Mutation und virtuellem Master-Datenfluss bestanden
+- [x] Regressionsprüfungen rot reproduziert
+- [x] Native Kontrollen und Adapterfunktionen korrigiert
+- [x] Core-Abbruch/Quittung und tatsächliche UI-Prüfstufe korrigiert
+- [x] Tests einschließlich Mutation und virtuellem Master-Datenfluss bestanden
 - [ ] Unabhängiges Claude-Review abgearbeitet
 - [ ] Neue Distribution und Verknüpfungen verifiziert
 

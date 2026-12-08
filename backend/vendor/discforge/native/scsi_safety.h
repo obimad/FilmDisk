@@ -3,10 +3,11 @@
 #include <vector>
 #include <string>
 #include <stdexcept>
+#include <atomic>
 
 namespace filmdisk {
 struct SenseInfo {
-  bool valid=false,deferred=false,empty=false;uint8_t response=0,key=0,asc=0,ascq=0;
+  bool valid=false,deferred=false,empty=false,truncated=false;uint8_t response=0,key=0,asc=0,ascq=0;
   std::string raw;
 };
 inline SenseInfo decodeSense(const uint8_t* bytes,size_t size) {
@@ -16,10 +17,10 @@ inline SenseInfo decodeSense(const uint8_t* bytes,size_t size) {
   if(zero){s.valid=true;s.empty=true;return s;}
   s.response=bytes[0]&127;s.deferred=s.response==0x71||s.response==0x73;
   if(s.response==0x70||s.response==0x71) {
-    if(size<14||bytes[7]<6||size<8u+bytes[7])return s;
+    if(size<14||bytes[7]<6)return s;s.truncated=size<8u+bytes[7];
     s.key=bytes[2]&15;s.asc=bytes[12];s.ascq=bytes[13];s.valid=true;
   } else if(s.response==0x72||s.response==0x73) {
-    if(size<8||size<8u+bytes[7])return s;
+    if(size<8)return s;s.truncated=size<8u+bytes[7];
     s.key=bytes[1]&15;s.asc=bytes[2];s.ascq=bytes[3];s.valid=true;
   }
   return s;
@@ -53,5 +54,21 @@ struct WriteProgressWatchdog {
   WriteProgressWatchdog(uint64_t now,uint64_t limit=180000):lastAdvance(now),idleLimit(limit){}
   void advance(uint64_t now,uint64_t count){if(count>lastCount){lastCount=count;lastAdvance=now;}}
   bool expired(uint64_t now){if(!fired&&now>=lastAdvance&&now-lastAdvance>=idleLimit){fired=true;return true;}return false;}
+};
+inline uint32_t writeKBpsFromSectors(uint32_t sectorsPerSecond) {
+  if(!sectorsPerSecond||sectorsPerSecond>=65536)throw std::runtime_error("Invalid write sector rate");
+  return uint32_t((uint64_t(sectorsPerSecond)*2048+999)/1000);
+}
+// IMAPI's integer sectors/s and MMC's integer kB/s have different rounding.
+// Three kB/s covers one sector/s plus integer rounding, never another speed step.
+inline bool matchesWriteSpeed(uint32_t actual,uint32_t requested) {
+  return actual>0&&requested>0&&(actual>requested?actual-requested:requested-actual)<=3;
+}
+enum class WriteState {Running,Stalled,Finished};
+struct WriteLifecycle {
+  std::atomic<WriteState> state{WriteState::Running};
+  bool running() const{return state.load()==WriteState::Running;}
+  bool stall(){auto expected=WriteState::Running;return state.compare_exchange_strong(expected,WriteState::Stalled);}
+  WriteState finish(){return state.exchange(WriteState::Finished);}
 };
 }

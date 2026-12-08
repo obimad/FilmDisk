@@ -395,6 +395,7 @@ static volatile LONG g_cancelled = 0;
 static std::atomic<bool> g_protectedFinalization{false};
 static void setCancelTarget(const Disp* target) {std::lock_guard<std::mutex> guard(g_cancelMutex);g_cancelTarget=target?*target:Disp();}
 static void requestCancelWrite() {std::lock_guard<std::mutex> guard(g_cancelMutex);if(!g_protectedFinalization&&g_cancelTarget.p)g_cancelTarget.call(L"CancelWrite");}
+static bool beginProtectedFinalization() {std::lock_guard<std::mutex> guard(g_cancelMutex);if(g_protectedFinalization)return false;g_protectedFinalization=true;g_cancelTarget=Disp();return true;}
 static DWORD WINAPI stdinWatcher(LPVOID) {
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
@@ -443,6 +444,7 @@ static IMAPI_BURN_VERIFICATION_LEVEL verificationOption(int argc, wchar_t **argv
 }
 
 #include "dvd_dl_windows.h"
+#include "native_cancel_tests.h"
 
 static uint32_t dvdNumber(const std::string& value) {
   if(value.empty()||value.size()>10||!std::all_of(value.begin(),value.end(),[](char c){return c>='0'&&c<='9';}))fail(E_INVALIDARG,"DVD-DL","Ungueltige DVD-DL-Sektorzahl.");
@@ -470,7 +472,7 @@ static int burnDvdDlImage(const Disp& rec,const Disp& format,IStream* stream,con
   if(std::find(speeds.begin(),speeds.end(),speed)==speeds.end())fail(E_INVALIDARG,"DVD-DL","Die gewaehlte Geschwindigkeit wird vom Brenner fuer diesen Rohling nicht unterstuetzt.");
   emit("{\"type\":\"log\",\"message\":"+jstr("DVD+R DL: feste Schichtgrenze "+std::to_string(options.plan.l0)+" Sektoren; Schreibtempo "+std::to_string(speed)+" Sektoren/s. Wechselbereich wird immer geprueft.")+"}");
   WindowsDvdDlDevice device(rec,stream,(LONG)speed,ejectOption(argc,argv));device.beginBurn();
-  auto receipt=filmdisk::burnDvdDl(device,options.plan,verification,(uint32_t)((uint64_t(speed)*2048+999)/1000));
+  auto receipt=filmdisk::burnDvdDl(device,options.plan,verification,filmdisk::writeKBpsFromSectors(speed));
   emit("{\"type\":\"layer-break\",\"l0Sectors\":"+std::to_string(receipt.l0)+",\"verified\":true}");
   device.finishBurn();
   emit("{\"type\":\"progress\",\"phase\":\"completed\",\"fraction\":1}");
@@ -480,14 +482,14 @@ static int burnDvdDlImage(const Disp& rec,const Disp& format,IStream* stream,con
 
 static int cmdBurn(int argc, wchar_t **argv) {
   if (argc < 4) fail(E_INVALIDARG, "", "usage: dfburn burn <image.iso> <burner>");
-  const auto verificationLevel = verificationOption(argc, argv);
+  auto verificationLevel = verificationOption(argc, argv);
   const wchar_t *iso = argv[2];
   emit("{\"type\":\"progress\",\"phase\":\"preparing\",\"fraction\":0}");
   WIN32_FILE_ATTRIBUTE_DATA fa;
   if (!GetFileAttributesExW(iso, GetFileExInfoStandard, &fa)) fail(HRESULT_FROM_WIN32(GetLastError()), "", "The ISO file could not be opened: " + utf8(iso));
   long long size = ((long long)fa.nFileSizeHigh << 32) | fa.nFileSizeLow;
   if (size % 2048) fail(E_INVALIDARG, "", "The ISO file is not a valid disc image (its size is not a multiple of 2048 bytes).");
-  auto options=dvdOptions(argc,argv,size);auto imageStream=openImageStream(iso);
+  auto options=dvdOptions(argc,argv,size);if(options.present)verificationLevel=IMAPI_BURN_VERIFICATION_FULL;auto imageStream=openImageStream(iso);
   STATSTG imageStat={};auto statHr=imageStream->Stat(&imageStat,STATFLAG_NONAME);if(FAILED(statHr))fail(statHr,"ISO-Groesse");
   if(imageStat.cbSize.QuadPart!=(ULONGLONG)size)fail(E_INVALIDARG,"ISO","Das ISO wurde waehrend der Vorbereitung veraendert.");
   const bool dvd=isDvdImage(imageStream.get());
@@ -643,7 +645,7 @@ int wmain(int argc, wchar_t **argv) {
       auto passed=filmdisk::runDvdDlSelfTests();emit("{\"type\":\"dvd-dl-self-test\",\"passed\":"+std::to_string(passed)+"}");
     }
     else if (!wcscmp(argv[1], L"dvd-dl-adapter-self-test")) {
-      emit("{\"type\":\"dvd-dl-adapter-self-test\",\"passed\":"+std::to_string(filmdisk::runScsiSafetyTests())+",\"noDeviceAccess\":true}");
+      emit("{\"type\":\"dvd-dl-adapter-self-test\",\"passed\":"+std::to_string(filmdisk::runScsiSafetyTests()+runNativeCancelTests())+",\"noDeviceAccess\":true}");
     }
     else if (!wcscmp(argv[1], L"dvd-dl-capabilities")) {
       filmdisk::require(filmdisk::validRecorderClientName(filmdisk::RecorderClientName),"FilmDisk: Ungueltiger interner Name fuer den Laufwerkszugriff.");

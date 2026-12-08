@@ -175,7 +175,7 @@ public sealed partial class MainWindow
             });
             await work(progress, _archiveJob.Token); progress.Flush(); _archiveProgress.Value = 100; _archiveStatus.Text = title + " – abgeschlossen.";
         }
-        catch (OperationCanceledException) { _archiveStatus.Text = "Vorgang abgebrochen. Vorhandene Originaldateien bleiben erhalten."; }
+        catch (OperationCanceledException) { _archiveStatus.Text = title.StartsWith("Vorhandenes ISO brennen")?"Brennen oder Prüfung abgebrochen. Die Disc kann bereits beschrieben oder abgeschlossen sein; sie ist nicht zur Verwendung freigegeben.":"Vorgang abgebrochen. Vorhandene Originaldateien bleiben erhalten."; }
         catch (Exception ex) { _archiveStatus.Text = ex.Message; _boundedArchiveLog.Append("FEHLER: " + ex.Message); _archiveLog.Text = _boundedArchiveLog.ToString(); Error(ex); }
         finally
         {

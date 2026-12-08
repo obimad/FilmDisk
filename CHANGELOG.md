@@ -7,6 +7,7 @@
 - Geschützter Disc-Abschluss nach erfolgreicher Datenübertragung: Abbruch wird vorgemerkt, Abschlussbefehle werden nicht durch CancelWrite oder einen pauschalen App-Kill unterbrochen. Danach kann die Datenprüfung abgebrochen werden. Ein seit 180 Sekunden stillstehender Schreibfortschritt löst einen kontrollierten Abbruchwunsch aus; ein hängender Windows-Treiber kann trotzdem weitere Wartezeit verursachen.
 - DVD+R DL erhält verbindlich den vollständigen bytegenauen ISO-Vergleich. Beide Brennbestätigungen weisen darauf hin. Vertrag Version 3 verhindert alte Helfermodule und unvollständige Erfolgsquittungen. Andere Medien behalten ihre ausgewählte Prüfstufe.
 - Neue gerätefreie Adapter-, Protokoll- und Mutationstests sowie ein separater Test mit echtem Windows-Schreibmotor und ausschließlich virtuellem Recorder. Keine optischen Laufwerke werden für diese Prüfungen angesprochen. Ein erfolgreicher Softwaretest bestätigt keine physische Brennqualität.
+- Claude-Review nachgearbeitet: gekürzte Sense-Zusatzdaten korrekt behandeln, Rundungsverluste der Schreibrate berücksichtigen, NWA nach dem Cacheleeren prüfen und Watchdog-/Schreibende atomar koordinieren. Fehlerhafte Statuszeilen lassen die Prozessüberwachung weiterlaufen und verhindern Erfolg. Bei fehlender Bereitschaft keine eigenen Entnahme-/MCN-/Freigabebefehle; Grenzen der Windows-Bereinigung bleiben ausgewiesen.
 
 ## 0.3.6
 

@@ -17,6 +17,10 @@ struct BurnCompletion {
     };
     bool ready=true;
     if(writeStarted&&(ejectRequested||prevented))ready=attempt(CompletionAction::Ready);
+    // Do not actively re-enable notifications or release exclusivity while the
+    // recorder may still be closing. OS teardown may release these at exit;
+    // we cannot promise an indefinite device lock across process termination.
+    if(!ready)return;
     bool removable=!prevented;
     if(prevented&&ready)removable=attempt(CompletionAction::AllowRemoval);
     if(writeStarted&&ejectRequested&&ready&&removable)ejected=attempt(CompletionAction::Eject);

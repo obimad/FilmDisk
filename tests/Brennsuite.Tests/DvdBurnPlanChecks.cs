@@ -21,16 +21,16 @@ internal static class DvdBurnPlanChecks
         check("DVD-DL weist veränderte ISO-Größe vor dem Brennstart ab",Refused(plan,bytes+2048));
         check("DVD-DL weist nicht ausgerichtete oder zu kleine Layer 0 zurück",Refused(plan with{L0Sectors=1_584_895},bytes)&&Refused(plan with{L0Sectors=1_500_000},bytes));
         check("DVD-DL benötigt eine vollständige SHA256",Refused(plan with{Sha256="ungültig"},bytes));
-        bool Confirms(string json,BurnVerificationMode mode=BurnVerificationMode.Quick)
+        bool Confirms(string json)
         {
-            using var receipt=JsonDocument.Parse(json);return plan.Confirms(receipt.RootElement,mode);
+            using var receipt=JsonDocument.Parse(json);return plan.Confirms(receipt.RootElement);
         }
         check("Altes Brennmodul ohne physische Bestätigung kann DVD-DL nicht erfolgreich melden",!Confirms("{\"type\":\"done\"}"));
         check("Automatisch halbierte physische Schichtgrenze wird als Fehler erkannt",!Confirms("{\"layerBreakVerified\":true,\"l0Sectors\":1584896,\"comparedSectors\":1024}"));
         const string good="{\"layerBreakVerified\":true,\"l0Sectors\":1635648,\"comparedSectors\":1024}";
-        check("DVD-DL akzeptiert keine Teilprüfung trotz Auswahl Keine",!Confirms(good,BurnVerificationMode.None));
+        check("DVD-DL akzeptiert keine Teilprüfung und erzwingt Vollprüfung auch bei Auswahl Keine",!Confirms(good)&&NativeBurnerService.BurnArguments("master.iso","selected",BurnVerificationMode.None,0,plan,bytes).Contains("full"));
         check("DVD-DL verlangt Vollprüfung und bestätigte Kontrollen",Confirms("{\"layerBreakVerified\":true,\"l0Sectors\":1635648,\"comparedSectors\":3169776,\"nwaVerified\":true,\"speedVerified\":true,\"verificationLevel\":2}"));
-        check("Vollprüfung darf nicht durch kurze Stichprobe bestätigt werden",!Confirms(good,BurnVerificationMode.Full));
+        check("Vollprüfung darf nicht durch kurze Stichprobe bestätigt werden",!Confirms(good));
         check("Physische Bestätigung mit unvollständiger Datenprüfung wird abgewiesen",!Confirms("{\"layerBreakVerified\":true,\"l0Sectors\":1635648,\"comparedSectors\":16}"));
         check("Fehlerhaft typisierte native Antwort wird nicht als Erfolg gewertet",!Confirms("{\"layerBreakVerified\":true,\"l0Sectors\":\"1635648\",\"comparedSectors\":1024}"));
         using var native=JsonDocument.Parse("{\"phase\":\"verifying\",\"fraction\":0.5,\"bytesRead\":1048576,\"bytesToVerify\":2097152}");

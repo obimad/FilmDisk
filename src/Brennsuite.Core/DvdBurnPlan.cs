@@ -17,7 +17,7 @@ public sealed record DvdBurnPlan(long ImageBytes, long L0Sectors, string Sha256)
         return ["--dvd-l0-sectors", L0Sectors.ToString(CultureInfo.InvariantCulture), "--expected-sha256", Sha256.ToLowerInvariant()];
     }
 
-    public bool Confirms(JsonElement receipt, BurnVerificationMode verification)
+    public bool Confirms(JsonElement receipt)
     {
         return receipt.TryGetProperty("layerBreakVerified", out var confirmed) && confirmed.ValueKind == JsonValueKind.True
             && receipt.TryGetProperty("l0Sectors", out var layer) && layer.ValueKind==JsonValueKind.Number && layer.TryGetInt64(out var sectors) && sectors == L0Sectors
