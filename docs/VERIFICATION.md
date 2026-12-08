@@ -1,5 +1,23 @@
 # Prüfstand – 08.12.2026
 
+## Blu-ray-Master – regulärer FilmDisk-0.3.3-Export
+
+Auch der Blu-ray-Master wurde über die echte FilmDisk-Oberfläche erstellt: getrennte Projektkopie des passenden archivierten Blu-ray-Auftrags geladen und „Disc erstellen“ mit ISO-Ziel und 25 GB gestartet. Automatik nutzte NVIDIA NVENC für die sieben neu kodierten Film-/Bonusvideos; das bereits passende Intro wurde einschließlich Ton ohne Neukodierung übernommen. Menübilder, HDMV-Grafiken/-Navigation, Playlists, Multiplexen und UDF-2.50-ISO liefen durch die reguläre Anwendung. Original-ISO, Originalprojekt, Quelldateien und Brenner wurden nicht verändert; kein Image gemountet.
+
+Die neue ISO hat 23.103.471.616 Byte. Hauptfilm: AVC/H.264 in 1920×1080, 29 Kapitelmarken und 197.150 vollständig dekodierte Bilder. Bestanden:
+
+- Alle 54 Dateien des tatsächlichen UDF-Abbilds über 7-Zip gelesen und bytegenau mit dem neu erzeugten Authoring-Ordner verglichen, einschließlich Index, MovieObject, sämtlichen Haupt-/Backup-Playlists, Clipinformationen und Videodateien.
+- Alle zehn M2TS-Dateien einschließlich Menüs vollständig auf Bild-/Tondekodierung geprüft, mit Fehlerabbruch bei Dekodierfehlern. Bildanzahlen stimmen mit Playlistdauer und deklarierter Bildrate überein. Alle Clipverweise, Kapitelanzahlen/-zeiten, Haupt-/Backup-Playlists und Intro-UOP-Masken geprüft.
+- Aus der tatsächlichen ISO über eine zweite Blu-ray-Lesebibliothek alle 38 Kapitel-/Menüeinstiege unabhängig als Bild dekodiert. Für jede Playlist außerdem tatsächliche Audiopakete und Stream-Eigenschaften nachgewiesen.
+- libVLC: Intro vor Hauptmenü, Hauptmenü → Bonus → Zurück, sämtliche fünf vorhandenen Bonusbuttons einschließlich Rückkehr nach echtem Clipende, Hauptfilmstart und alle 29 Kapitelsprünge mit neuer Bildausgabe, Kapitelnummer und Zeitposition bestanden. Menüseiten werden über die tatsächliche gerenderte Hintergrundgrafik erkannt. Kapitelzeit-Toleranz im Player: 1,5 Sekunden wegen Video-Einsprungbereich und Abfragezeitpunkt; die MPLS-Zeitmarken werden zusätzlich mit 2-ms-Toleranz gegen den Exportplan geprüft. Keine Behauptung bildgenauer Player-Sprünge.
+- SHA256 über die gesamte ISO berechnet. Größe und Änderungszeit der ursprünglichen Blu-ray-ISO blieben identisch.
+
+Prüfwerkzeuge zunächst an einem kleinen echten Blu-ray-Testimage verifiziert. Eine getrennte beschädigte Metadatenkopie wird als Byteabweichung zurückgewiesen. Vor dem neuen Exportabschluss bestand derselbe Navigationstest auch an der bisherigen Blu-ray-ISO; die abschließende Abnahme wurde ausdrücklich an der neuen Datei wiederholt.
+
+**Physische Abnahme weiterhin offen:** Kein Brennversuch und keine Freigabe auf Wohnzimmer-Blu-ray-Playern. Dateitests sind keine formale Blu-ray-Zertifizierung und ersetzen den einzelnen Prüfling auf einem betroffenen Player vor erneuter Serienverteilung nicht. Die zusätzliche Bonusdatei ohne Menübutton wurde wie im Originalprojekt beibehalten; alle vorhandenen Menübuttons sind geprüft.
+
+Reproduktion unter Windows mit vorhandenen 7-Zip-/FFmpeg-/VLC-/Pillow-Werkzeugen und einer libbluray-DLL: `node backend/bluray-master-verify.cjs <Master.iso> <FilmDisk-Arbeitsordner> <Prüfordner> <ffmpeg.exe> [7z.exe]`; `python tests/bluray-title-entries.py <Master.iso> <Prüfordner> <ffmpeg.exe> [libbluray.dll]`; `python tests/bluray-master-playback.py <Master.iso> <FilmDisk-Arbeitsordner> <Prüfordner>`. Ausschließlich lokale Dateien, kein optischer Zugriff. Im Arbeitsordner müssen `job.json`, `authored`, Menübilder, IG-SUP-Dateien und tsMuxeR-Metadaten des regulären Exports erhalten sein.
+
 ## Version 0.3.3 – tatsächlicher vollständiger DVD-DL-Masterexport
 
 Der neue Master wurde ausdrücklich über die laufende FilmDisk-Oberfläche erstellt: separate Version 0.3.3 mit `--no-burner-probe` gestartet, eine getrennte Kopie des ursprünglichen Projekts geladen und im Reiter Ausgabe die echte Schaltfläche „Disc erstellen“ betätigt. Regulärer WPF-Menürenderer, SuiteService, automatische Hardwarewahl, Neukodierung aller acht Videos, DVD-Authoring, Kapitelabgleich, Masterplanung und ISO-Writer liefen durch. Geeignete Tonspuren können dabei unverändert übernommen werden. Kein separater Reparatur-/Remux-Sonderweg, keine Veränderung der Original-ISO, kein Brennerzugriff.
