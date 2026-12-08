@@ -18,6 +18,8 @@ internal static class BurnProgressChecks
         check("Leseprüfung zeigt keine alten Schreibbytes und keinen vorgetäuschten Prozentsatz", first.Indeterminate && first.StagePercent == null && !first.Message.Contains("GB") && first.Message.Contains("keinen Lesefortschritt") && first.Percent < 100);
         now = now.AddMinutes(17).AddSeconds(12); var later = Event("verifying", 1, 6_490_000_000);
         check("Wiederholte Prüfmeldungen zeigen seit Beginn verstrichene Zeit", later.Message.Contains("00:17:12") && later.Indeterminate && later.Percent >= first.Percent);
+        var ejecting=Event("ejecting",0,0);
+        check("Auswurf wird als eigener Schritt unterhalb der bestätigten Fertigmeldung angezeigt",ejecting.Message=="Schublade öffnen"&&!ejecting.Indeterminate&&ejecting.StagePercent==null&&ejecting.Percent<100);
         var completed = Event("completed", 1, 6_490_000_000);
         check("Ende der Prüfung beendet Aktivitätsanzeige, Erfolgsbestätigung bleibt dem Prozessabschluss vorbehalten", !completed.Indeterminate && completed.Percent < 100);
     }

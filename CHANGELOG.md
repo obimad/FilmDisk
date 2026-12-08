@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.3.6
+
+- Automatischer Auswurf nach Abschluss und gewählter Datenprüfung in beiden Brennwegen. Die App unterdrückt ihn nicht mehr; auch der eigene DVD-DL-Pfad öffnet die Schublade. Medienerkennung bleibt bis danach deaktiviert, damit AutoPlay nicht zwischen Prüfung und Auswurf startet. Systemweite AutoPlay-Einstellungen bleiben unverändert.
+- DVD-DL-Schreibmotor muss vor Abschlussbefehlen beendet sein. Cache asynchron leeren, Bereitschaft abwarten, synchron bestätigen und Track/Disc nacheinander schließen. Nur ein ausdrücklich mit Sense `0B/4E/00` abgebrochener Abschlussbefehl wird nach Bereitschaft einmal erneut versucht; keine Wiederholung von Schreibdaten oder fehlgeschlagenen Leseprüfungen. Geschlossene Disc/Sitzung, Schichtgrenze und Datenvergleich bleiben Pflicht.
+- Kontrolliertes Aufräumen auch nach Fehler/Abbruch ab Schreibbeginn: bei bereitem Gerät Auswurf vor erneuter Medienerkennung und Freigabe. Ursprünglicher Fehler bleibt erhalten. Auswurfprobleme werden getrennt protokolliert und nach sonst erfolgreicher Brennung als Hinweis angezeigt. Keine Erfolgsmeldung für fehlgeschlagenen Disc-Abschluss.
+- Eigene Fortschrittsphase „Schublade öffnen“, genaue Abschlusskommandos im lokalen Diagnoseprotokoll und aktualisierte native Fähigkeitsprüfung gegen vermischte App-/Helferversionen. Abbruch lässt bis zu zwei Minuten für kontrollierte Bereinigung, bevor ein hängender Helfer beendet wird.
+- Gerätefreie Regressionen decken Reihenfolge, Standardauswurf, expliziten CLI-Verzicht, Fehlererhalt, Abbruch, Bereitschaft und begrenzte Wiederholung ab. Die Korrektur benötigt weiterhin einen neuen physischen Prüfbrennlauf; keine automatische Reparatur offener Discs und keine Serienfreigabe.
+
 ## 0.3.5
 
 - Startfehler `0xC0AA0211` behoben: Der interne Clientname für `AcquireExclusiveAccess` enthält kein unzulässiges Pluszeichen mehr. Die erlaubte Windows-Zeichenmenge und Namenslänge werden vor Gerätezugriff geprüft.

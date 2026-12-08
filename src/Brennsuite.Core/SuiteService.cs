@@ -48,7 +48,7 @@ public sealed class SuiteService
         }
         catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception) { return []; }
     }
-    public async Task ExportAsync(DiscProject p,OutputRequest request,Func<string,Task> renderMenus,IProgress<JobProgress> progress,CancellationToken cancellationToken = default,Func<BurnMediaPrompt,CancellationToken,Task<bool>>? requestMedia=null)
+    public async Task<BurnResult?> ExportAsync(DiscProject p,OutputRequest request,Func<string,Task> renderMenus,IProgress<JobProgress> progress,CancellationToken cancellationToken = default,Func<BurnMediaPrompt,CancellationToken,Task<bool>>? requestMedia=null)
     {
         var dvdSafetyErrors=DvdSafetyPolicy.ValidateOutput(p,request);if(dvdSafetyErrors.Count>0)throw new InvalidDataException(string.Join("\n",dvdSafetyErrors));
         var errors = ProjectValidator.Validate(p);
@@ -117,10 +117,11 @@ public sealed class SuiteService
                 }catch(JsonException){}
             },Tools.Root,new Dictionary<string,string>{{"NODE_PATH",Path.Combine(Tools.Root,"backend/node_modules")}});
             if (request.Kind == OutputKind.Iso && !File.Exists(finalPath)) throw new IOException("Das Backend hat keine ISO-Datei erzeugt.");
+            BurnResult? burnResult=null;
             if (request.Kind == OutputKind.Burn)
             {
                 // This path is entered only after the user explicitly selects Burn and starts the job in the app.
-                await new NativeBurnerService().BurnIsoAsync(finalPath,request.Recorder,new Progress<JobProgress>(s=>progress.Report(s with { Percent = 90 + s.Percent * .10 })),cancellationToken,verification:request.Verification,requestMedia:requestMedia);
+                burnResult=await new NativeBurnerService().BurnIsoAsync(finalPath,request.Recorder,new Progress<JobProgress>(s=>progress.Report(s with { Percent = 90 + s.Percent * .10 })),cancellationToken,verification:request.Verification,requestMedia:requestMedia);
             }
             try
             {
@@ -132,6 +133,7 @@ public sealed class SuiteService
             catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException){progress.Report(new(100,"Ausgabe erstellt; Archiv konnte nicht aktualisiert werden: "+ex.Message));}
             progress.Report(new(100,$"Disc-Dateien gespeichert: {Path.Combine(work,"authored")}"));
             progress.Report(new(100,$"Fertig: {finalPath}"));
+            return burnResult;
         }
         catch (OperationCanceledException) { progress.Report(new(0,"Abgebrochen. Arbeitsdateien bleiben zur Prüfung erhalten.")); throw; }
         // Keep job metadata and work files for reproducibility; no recursive deletion of user output.

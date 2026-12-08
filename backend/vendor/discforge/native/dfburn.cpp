@@ -24,6 +24,7 @@
 #include <cctype>
 #include <mutex>
 #include "dvd_dl_tests.h"
+#include "burn_completion_tests.h"
 
 static const GUID FilmDiskBurnEvents = {0x2735413C, 0x7F64, 0x5B0F, {0x8F, 0x00, 0x5D, 0x77, 0xAF, 0xBE, 0x26, 0x1E}};
 static const GUID FilmDiskEraseEvents = {0x2735413A, 0x7F64, 0x5B0F, {0x8F, 0x00, 0x5D, 0x77, 0xAF, 0xBE, 0x26, 0x1E}};
@@ -415,6 +416,7 @@ static bool hasFlag(int argc, wchar_t **argv, const wchar_t *flag) {
   for (int i = 0; i < argc; i++) if (!wcscmp(argv[i], flag)) return true;
   return false;
 }
+static bool ejectOption(int argc,wchar_t** argv) {return !hasFlag(argc,argv,L"--no-eject");}
 
 // Pure parsing: validate before creating any recorder or accessing a disc.
 static IMAPI_BURN_VERIFICATION_LEVEL verificationOption(int argc, wchar_t **argv) {
@@ -462,11 +464,12 @@ static int burnDvdDlImage(const Disp& rec,const Disp& format,IStream* stream,con
   else if(hasFlag(argc,argv,L"--speed"))fail(E_INVALIDARG,"DVD-DL","DVD-DL: Eine gemeldete Geschwindigkeit in Sektoren pro Sekunde waehlen.");
   if(std::find(speeds.begin(),speeds.end(),speed)==speeds.end())fail(E_INVALIDARG,"DVD-DL","Die gewaehlte Geschwindigkeit wird vom Brenner fuer diesen Rohling nicht unterstuetzt.");
   emit("{\"type\":\"log\",\"message\":"+jstr("DVD+R DL: feste Schichtgrenze "+std::to_string(options.plan.l0)+" Sektoren; Schreibtempo "+std::to_string(speed)+" Sektoren/s. Wechselbereich wird immer geprueft.")+"}");
-  WindowsDvdDlDevice device(rec,stream,(LONG)speed);device.beginBurn();
+  WindowsDvdDlDevice device(rec,stream,(LONG)speed,ejectOption(argc,argv));device.beginBurn();
   auto receipt=filmdisk::burnDvdDl(device,options.plan,verification,(uint32_t)((uint64_t(speed)*2048+999)/1000));
   emit("{\"type\":\"layer-break\",\"l0Sectors\":"+std::to_string(receipt.l0)+",\"verified\":true}");
+  device.finishBurn();
   emit("{\"type\":\"progress\",\"phase\":\"completed\",\"fraction\":1}");
-  emit("{\"type\":\"done\",\"layerBreakVerified\":true,\"l0Sectors\":"+std::to_string(receipt.l0)+",\"comparedSectors\":"+std::to_string(receipt.comparedSectors)+"}");
+  emit("{\"type\":\"done\",\"layerBreakVerified\":true,\"l0Sectors\":"+std::to_string(receipt.l0)+",\"comparedSectors\":"+std::to_string(receipt.comparedSectors)+",\"ejected\":"+(device.ejected()?"true":"false")+",\"completionWarning\":"+jstr(device.ejectWarning())+"}");
   return 0;
 }
 
@@ -549,6 +552,9 @@ static int cmdBurn(int argc, wchar_t **argv) {
   }
   try { fmt.put(L"ForceMediaToBeClosed", vBool(true)); } catch (ComError &) {}
 
+  // Keep the app's MCN suppression active across IMAPI's own Write/Verify
+  // lifecycle, then open the tray before restoring media notifications.
+  WindowsDvdDlDevice completion(rec,nullptr,0,ejectOption(argc,argv));completion.beginFormatBurn();
   IStream *stream = nullptr;
   HRESULT hr = SHCreateStreamOnFileEx(iso, STGM_READ | STGM_SHARE_DENY_WRITE, FILE_ATTRIBUTE_NORMAL, FALSE, nullptr, &stream);
   if (FAILED(hr)) fail(hr, "", "The ISO file could not be opened for reading.");
@@ -561,6 +567,7 @@ static int cmdBurn(int argc, wchar_t **argv) {
 
   emit("{\"type\":\"progress\",\"phase\":\"initializing\",\"fraction\":0}");
   try {
+    completion.markWriting();
     fmt.call(L"Write", {vUnk(stream)});
   } catch (ComError &e) {
     setCancelTarget(nullptr);
@@ -573,9 +580,9 @@ static int cmdBurn(int argc, wchar_t **argv) {
   if (cp) { cp->Unadvise(cookie); cp->Release(); }
   sink->Release();
   stream->Release();
+  completion.finishBurn();
   emit("{\"type\":\"progress\",\"phase\":\"completed\",\"fraction\":1}");
-  if (!hasFlag(argc, argv, L"--no-eject")) { try { rec.call(L"EjectMedia"); } catch (ComError &) {} }
-  emit("{\"type\":\"done\"}");
+  emit("{\"type\":\"done\",\"ejected\":"+std::string(completion.ejected()?"true":"false")+",\"completionWarning\":"+jstr(completion.ejectWarning())+"}");
   return 0;
 }
 
@@ -621,6 +628,12 @@ int wmain(int argc, wchar_t **argv) {
       const auto level = verificationOption(argc, argv);
       emit("{\"type\":\"verification-option\",\"level\":" + std::to_string((int)level) + "}");
     }
+    else if (!wcscmp(argv[1], L"completion-option")) {
+      emit("{\"type\":\"completion-option\",\"eject\":"+std::string(ejectOption(argc,argv)?"true":"false")+",\"noDeviceAccess\":true}");
+    }
+    else if (!wcscmp(argv[1], L"completion-self-test")) {
+      emit("{\"type\":\"completion-self-test\",\"passed\":"+std::to_string(filmdisk::runBurnCompletionTests())+"}");
+    }
     else if (!wcscmp(argv[1], L"dvd-dl-self-test")) {
       auto passed=filmdisk::runDvdDlSelfTests();emit("{\"type\":\"dvd-dl-self-test\",\"passed\":"+std::to_string(passed)+"}");
     }
@@ -628,7 +641,7 @@ int wmain(int argc, wchar_t **argv) {
       filmdisk::require(filmdisk::validRecorderClientName(filmdisk::RecorderClientName),"FilmDisk: Ungueltiger interner Name fuer den Laufwerkszugriff.");
       auto engine=Disp::create(L"IMAPI2.MsftWriteEngine2");IWriteEngine2* writer=nullptr;auto hr=engine.p->QueryInterface(__uuidof(IWriteEngine2),(void**)&writer);
       if(FAILED(hr))fail(hr,"DVD-DL Schreibmotor");writer->Release();
-      emit("{\"type\":\"dvd-dl-capabilities\",\"protocol\":1,\"fixedLayerBreak\":true,\"writeEngine\":true,\"clientNameValid\":true,\"noDeviceAccess\":true}");
+      emit("{\"type\":\"dvd-dl-capabilities\",\"protocol\":2,\"fixedLayerBreak\":true,\"writeEngine\":true,\"completionEject\":true,\"clientNameValid\":true,\"noDeviceAccess\":true}");
     }
     else if (!wcscmp(argv[1], L"dvd-dl-lock-check")) {
       if(argc!=3)fail(E_INVALIDARG,"","usage: dfburn dvd-dl-lock-check <recorder-id|index|drive>");
@@ -654,6 +667,9 @@ int wmain(int argc, wchar_t **argv) {
     char code[16]; sprintf(code, "0x%08X", (unsigned)e.hr);
     emit("{\"type\":\"error\",\"code\":\"" + std::string(code) + "\",\"message\":" + jstr(e.msg) + "}");
     rc = 1;
+  } catch (const filmdisk::ScsiCommandError& e) {
+    char code[16];sprintf(code,"0x%08X",(unsigned)e.result);
+    emit("{\"type\":\"error\",\"code\":"+jstr(code)+",\"message\":"+jstr(e.what())+"}");rc=1;
   } catch (const std::exception& e) {
     emit("{\"type\":\"error\",\"code\":\"0x8007000D\",\"message\":"+jstr(e.what())+"}");rc=1;
   }

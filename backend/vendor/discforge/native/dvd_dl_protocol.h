@@ -43,6 +43,22 @@ struct DvdDlDevice {
   virtual void cancelCheck()=0;
   virtual void progress(const char* phase, uint64_t done=0, uint64_t total=0)=0;
 };
+struct ScsiCommandError : std::runtime_error {
+  int32_t result;uint8_t key,asc,ascq;
+  ScsiCommandError(int32_t hr,uint8_t k,uint8_t a,uint8_t q,const std::string& message):std::runtime_error(message),result(hr),key(k),asc(a),ascq(q){}
+  bool overlapped() const {return key==0x0b&&asc==0x4e&&ascq==0;}
+};
+inline void finishDvdCommand(DvdDlDevice& device,const Bytes& cdb,uint32_t timeout) {
+  // Only an explicitly aborted, overlapping control command can be retried.
+  // Never resend write data or mask a failed read/closed-disc status.
+  device.cancelCheck();
+  try {device.noData(cdb,timeout);}
+  catch(const ScsiCommandError& error) {
+    if(!error.overlapped())throw;
+    device.waitReady();device.cancelCheck();device.noData(cdb,timeout);
+  }
+  device.waitReady();
+}
 inline Bytes dvdStructure(DvdDlDevice& device, uint8_t format, uint16_t length) {
   Bytes cdb(12); cdb[0]=0xad; cdb[7]=format; cdb[8]=uint8_t(length>>8); cdb[9]=uint8_t(length);
   auto b=device.get(cdb,length);
@@ -101,9 +117,13 @@ inline DvdDlReceipt burnDvdDl(DvdDlDevice& device, const DvdDlPlan& plan, int ve
   require(recordedLayer0(device)==plan.l0,"DVD-DL: Der Brenner hat die geplante Schichtgrenze nicht bestaetigt. Kein Schreibstart.");
   device.cancelCheck(); device.writeImage(plan); device.cancelCheck();
   device.progress("finalizing");
-  device.noData({0x35,0,0,0,0,0,0,0,0,0},180);
-  device.noData({0x5b,1,1,0,0,1,0,0,0,0},30);device.waitReady();
-  device.noData({0x5b,1,5,0,0,0,0,0,0,0},30);device.waitReady();
+  device.waitReady();
+  // Drain the drive's asynchronous cache, then confirm the synchronous flush
+  // before closing track and session. No overlapping finalization commands.
+  finishDvdCommand(device,{0x35,2,0,0,0,0,0,0,0,0},30);
+  finishDvdCommand(device,{0x35,0,0,0,0,0,0,0,0,0},180);
+  finishDvdCommand(device,{0x5b,1,1,0,0,1,0,0,0,0},30);
+  finishDvdCommand(device,{0x5b,1,5,0,0,0,0,0,0,0},30);
   device.cancelCheck();
   info=discInformation(device);
   require((info[2]&3)==2 && ((info[2]>>2)&3)==3,"DVD-DL: Disc oder Sitzung wurde nicht vollstaendig abgeschlossen.");

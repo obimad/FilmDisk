@@ -7,6 +7,12 @@ internal static class DvdBurnPlanChecks
     {
         const long bytes=6_491_701_248;
         var plan=new DvdBurnPlan(bytes,1_635_648,new string('a',64));
+        foreach(var burnPlan in new DvdBurnPlan?[]{null,plan})
+        {
+            var args=NativeBurnerService.BurnArguments("master.iso","selected-recorder",BurnVerificationMode.Quick,2705,burnPlan,bytes);
+            check("App lässt nach Brennen und Prüfung automatisch auswerfen: "+(burnPlan==null?"Standard":"DVD-DL"),!args.Contains("--no-eject")&&args.Take(3).SequenceEqual(new[]{"burn","master.iso","selected-recorder"}));
+            check("Auswurfkorrektur erhält Prüfstufe, Tempo und DL-Bindung",args.Contains("quick")&&args.Contains("2705")&&(burnPlan==null||args.TakeLast(4).SequenceEqual(plan.Arguments(bytes))));
+        }
         check("DVD-DL übergibt die geplante Sektorzahl und bindende SHA256 unverändert ans native Modul",plan.Arguments(bytes).SequenceEqual(new[]{"--dvd-l0-sectors","1635648","--expected-sha256",new string('a',64)}));
         bool Refused(DvdBurnPlan invalid,long actual)
         {
@@ -31,7 +37,11 @@ internal static class DvdBurnPlanChecks
         check("Eigener DVD-DL-Lesefortschritt zeigt echte gelesene Daten statt Windows-Aktivitätsanzeige",!progress.Indeterminate&&progress.StagePercent==50&&progress.Message.Contains("MB")&&!progress.Message.Contains("keinen Lesefortschritt"));
         using var oldHelper=JsonDocument.Parse("{\"type\":\"done\"}");
         check("Veralteter nativer Helfer wird bereits vor dem Brennstart abgewiesen",!NativeBurnerService.SupportsDvdDl(oldHelper.RootElement));
-        using var capable=JsonDocument.Parse("{\"type\":\"dvd-dl-capabilities\",\"protocol\":1,\"fixedLayerBreak\":true,\"writeEngine\":true}");
+        using var previous=JsonDocument.Parse("{\"type\":\"dvd-dl-capabilities\",\"protocol\":1,\"fixedLayerBreak\":true,\"writeEngine\":true}");
+        check("DVD-DL-Helfer vor Auswurf-/Abschlusskorrektur wird nicht mit neuer App vermischt",!NativeBurnerService.SupportsDvdDl(previous.RootElement));
+        using var capable=JsonDocument.Parse("{\"type\":\"dvd-dl-capabilities\",\"protocol\":2,\"fixedLayerBreak\":true,\"writeEngine\":true,\"completionEject\":true}");
         check("Neue native DVD-DL-Fähigkeiten werden vor jedem DL-Brennlauf bestätigt",NativeBurnerService.SupportsDvdDl(capable.RootElement));
+        using var incomplete=JsonDocument.Parse("{\"type\":\"dvd-dl-capabilities\",\"protocol\":2,\"fixedLayerBreak\":true,\"writeEngine\":true}");
+        check("Fehlende Abschluss-/Auswurffähigkeit verhindert den neuen DL-Brennstart",!NativeBurnerService.SupportsDvdDl(incomplete.RootElement));
     }
 }
