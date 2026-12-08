@@ -7,6 +7,7 @@ for (const [code, expected, rejected] of [
   ['C0AA020D', /Zeit|timeout/i, /buffer underrun|write stream/i],
   ['C0AA0300', /Datenstrom|buffer underrun/i, /another application/i],
   ['C0AA020F', /Geschwindigkeit|speed/i, /defective/i],
+  ['C0AA0211', /interne.*Name/i, /Benutzername|Person/i],
   ['C0AA0007', /Pr.{1,2}fung|verification/i, /success/i],
   ['C0AA0403', /Stream|Abbild/i, /disc is not supported/i],
   ['C0AA0404', /gro.|large/i, /state/i],

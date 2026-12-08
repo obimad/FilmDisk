@@ -44,6 +44,10 @@ struct TestDlDevice : DvdDlDevice {
 inline int runDvdDlSelfTests() {
   int passed=0;
   auto test=[&](bool ok){require(ok,"Native DVD-DL regression failed");++passed;};
+  require(validRecorderClientName(RecorderClientName),"The actual recorder client name must satisfy Windows CDROM_EXCLUSIVE_LOCK restrictions");++passed;
+  test(!validRecorderClientName(L"FilmDisk DVD+R DL"));
+  test(!validRecorderClientName(L"")&&!validRecorderClientName(std::wstring(64,L'A'))&&!validRecorderClientName(L"FilmDisk\nBurn"));
+  test(validRecorderClientName(L"FilmDisk DVD DL")&&validRecorderClientName(L"AZaz09 ., :;-_")&&validRecorderClientName(std::wstring(63,L'A')));
   auto rejects=[&](std::function<void()> action){bool failed=false;try{action();}catch(const std::runtime_error&){failed=true;}test(failed);};
   const DvdDlPlan plan{3169776,1635648};
   {TestDlDevice d;auto r=burnDvdDl(d,plan,0,3324);test(d.sets==1&&d.writes==1&&d.closed==2&&r.l0==1635648&&r.comparedSectors==1024&&d.readAfterBoundary);}

@@ -9,6 +9,13 @@
 
 namespace filmdisk {
 using Bytes = std::vector<uint8_t>;
+inline constexpr wchar_t RecorderClientName[]=L"FilmDisk DVD DL";
+// CDROM_EXCLUSIVE_LOCK permits only this ASCII subset; 64 bytes include NUL.
+inline bool validRecorderClientName(const std::wstring& name) {
+  if(name.empty()||name.size()>=64)return false;
+  for(auto c:name)if(!((c>=L'A'&&c<=L'Z')||(c>=L'a'&&c<=L'z')||(c>=L'0'&&c<=L'9')||c==L' '||c==L'.'||c==L','||c==L':'||c==L';'||c==L'-'||c==L'_'))return false;
+  return true;
+}
 inline void require(bool condition, const char* message) { if (!condition) throw std::runtime_error(message); }
 inline uint32_t be32(const Bytes& b, size_t at) {
   require(at + 4 <= b.size(), "DVD-DL: Unvollstaendige Laufwerksantwort.");

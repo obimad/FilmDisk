@@ -62,6 +62,7 @@ static void emit(const std::string &line) {
 
 static std::string hrText(HRESULT hr) {
   switch (hr) {
+    case (HRESULT)0xC0AA0211: return "Der interne Name fuer den Laufwerkszugriff ist ungueltig. FilmDisk-Brennmodul aktualisieren.";
     case E_IMAPI_REQUEST_CANCELLED: return "Der Vorgang wurde abgebrochen.";
     case E_IMAPI_BURN_VERIFICATION_FAILED: return "Die gebrannten Daten haben die Pruefung nicht bestanden. Die Disc ist nicht als fehlerfrei bestaetigt.";
     case E_IMAPI_RECORDER_MEDIA_NO_MEDIA: return "Kein Datentraeger im Brenner.";
@@ -624,9 +625,16 @@ int wmain(int argc, wchar_t **argv) {
       auto passed=filmdisk::runDvdDlSelfTests();emit("{\"type\":\"dvd-dl-self-test\",\"passed\":"+std::to_string(passed)+"}");
     }
     else if (!wcscmp(argv[1], L"dvd-dl-capabilities")) {
+      filmdisk::require(filmdisk::validRecorderClientName(filmdisk::RecorderClientName),"FilmDisk: Ungueltiger interner Name fuer den Laufwerkszugriff.");
       auto engine=Disp::create(L"IMAPI2.MsftWriteEngine2");IWriteEngine2* writer=nullptr;auto hr=engine.p->QueryInterface(__uuidof(IWriteEngine2),(void**)&writer);
       if(FAILED(hr))fail(hr,"DVD-DL Schreibmotor");writer->Release();
-      emit("{\"type\":\"dvd-dl-capabilities\",\"protocol\":1,\"fixedLayerBreak\":true,\"writeEngine\":true,\"noDeviceAccess\":true}");
+      emit("{\"type\":\"dvd-dl-capabilities\",\"protocol\":1,\"fixedLayerBreak\":true,\"writeEngine\":true,\"clientNameValid\":true,\"noDeviceAccess\":true}");
+    }
+    else if (!wcscmp(argv[1], L"dvd-dl-lock-check")) {
+      if(argc!=3)fail(E_INVALIDARG,"","usage: dfburn dvd-dl-lock-check <recorder-id|index|drive>");
+      auto recorder=openRecorder(argv[2]);acquireDvdRecorderLock(recorder);
+      recorder.call(L"ReleaseExclusiveAccess");
+      emit("{\"type\":\"dvd-dl-lock-check\",\"acquired\":true,\"released\":true,\"mediaCommandsSent\":false,\"clientName\":"+jstr(filmdisk::RecorderClientName)+"}");
     }
     else if (!wcscmp(argv[1], L"dvd-dl-source-check")) {
       if(argc<7)fail(E_INVALIDARG,"","usage: dfburn dvd-dl-source-check <iso> --dvd-l0-sectors N --expected-sha256 HASH");

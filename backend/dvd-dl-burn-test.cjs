@@ -9,6 +9,7 @@ assert.ok(result.passed>=15,'Cover failed readback, bad media, wrong boundary, c
 const capabilities=spawnSync(helper,['dvd-dl-capabilities'],{encoding:'utf8',windowsHide:true});
 assert.equal(capabilities.status,0,capabilities.stdout+capabilities.stderr);
 const capability=JSON.parse(capabilities.stdout.trim());assert.equal(capability.fixedLayerBreak,true);assert.equal(capability.noDeviceAccess,true);
+assert.equal(capability.clientNameValid,true);
 if(process.argv[3]) {
   // Invalid recorder ID is a second safeguard: this cannot write a real disc.
   const missing=spawnSync(helper,['burn',process.argv[3],'__no_physical_recorder__'],{encoding:'utf8',windowsHide:true});

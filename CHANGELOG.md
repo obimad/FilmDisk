@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.3.5
+
+- Startfehler `0xC0AA0211` behoben: Der interne Clientname für `AcquireExclusiveAccess` enthält kein unzulässiges Pluszeichen mehr. Die erlaubte Windows-Zeichenmenge und Namenslänge werden vor Gerätezugriff geprüft.
+- Vier zusätzliche native Prüfungen decken den tatsächlich verwendeten Namen, das frühere Pluszeichen, leere/zu lange Namen und zulässige Grenzfälle ab. Insgesamt 47 native Prüfungen bestanden.
+- Derselbe Sperraufruf wie beim Brennen wurde am tatsächlich ausgewählten Brenner erfolgreich erworben und wieder freigegeben, ohne Brenn- oder Einstellbefehle zu senden. Dies ist kein Nachweis einer abgeschlossenen physischen Brennung.
+
 ## 0.3.4
 
 - Eigener DVD+R-DL-Brennweg über Windows `IWriteEngine2` statt automatischer Aufteilung im Formatwriter. Master-Protokoll, ISO-Prüfsumme und nicht nahtlose Zellgrenze werden vorab geprüft; die gesperrte Schreibquelle wird vor Gerätezugriff erneut gehasht.

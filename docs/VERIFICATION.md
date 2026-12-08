@@ -1,5 +1,11 @@
 # Prüfstand – 08.12.2026
 
+## Version 0.3.5 – Windows-Clientname und echte Laufwerkssperre
+
+Der erste physische Startversuch mit 0.3.4 endete vor dem Schreiben bei `AcquireExclusiveAccess` mit `0xC0AA0211`. Der eigene Name `FilmDisk DVD+R DL` enthielt ein Pluszeichen, das `CDROM_EXCLUSIVE_LOCK` nicht erlaubt. Korrigierter Name: `FilmDisk DVD DL`; die erlaubte ASCII-Zeichenmenge und maximale Namenslänge einschließlich Abschlusszeichen werden jetzt vor dem Sperraufruf und im gerätefreien Fähigkeitsaufruf geprüft. Referenz: [Microsoft CDROM_EXCLUSIVE_LOCK](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddcdrm/ns-ntddcdrm-_cdrom_exclusive_lock).
+
+Regression zuerst mit dem tatsächlich verwendeten alten Namen reproduziert, anschließend mit korrigiertem Namen bestanden: 47 native Prüfungen einschließlich vier Namensprüfungen. Zusätzlich wurde der **gleiche echte Acquire-/Release-Aufruf** am im fehlgeschlagenen Auftrag ausgewählten Brenner erfolgreich ausgeführt. Kein Schreib-, Lösch-, Kalibrier- oder Schichtgrenzen-Setzbefehl wurde dabei gesendet. Auch das lesende Auslesen der DVD-DL-Metadaten bestand. Das bestätigt die Behebung dieses Startfehlers; eine vollständige physische Brennung und die Player-Abnahme stehen weiterhin aus.
+
 ## Version 0.3.4 – verbindlicher DVD+R-DL-Brennweg
 
 Der bisherige automatische Windows-Formatwriter konnte keine projektspezifische Schichtgrenze garantieren. Der neue DVD-DL-Pfad benutzt den niedrigen Windows-Schreibmotor `IWriteEngine2` und eine eigene MMC-Steuerung. Die tatsächliche ISO wird einschließlich GOP-Headern, Master-SHA256 und geplanter nicht nahtloser Zellgrenze geprüft. C# übergibt die L0-Sektorzahl und Prüfsumme ohne Neuberechnung. Die Quelle bleibt gegen Änderungen gesperrt; der native Helfer prüft die gesperrte Datei vor Recorder-Zugriff erneut gegen die SHA256.

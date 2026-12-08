@@ -5,6 +5,13 @@
 #include <memory>
 #pragma comment(lib,"bcrypt.lib")
 
+static void acquireDvdRecorderLock(const Disp& recorder) {
+  filmdisk::require(filmdisk::validRecorderClientName(filmdisk::RecorderClientName),"FilmDisk: Ungueltiger interner Name fuer den Laufwerkszugriff.");
+  auto client=vStr(filmdisk::RecorderClientName);
+  try {recorder.call(L"AcquireExclusiveAccess",{vBool(false),client});VariantClear(&client);}
+  catch(...) {VariantClear(&client);throw;}
+}
+
 struct StreamRelease { void operator()(IStream* s) const { if(s)s->Release(); } };
 using LockedStream=std::unique_ptr<IStream,StreamRelease>;
 static LockedStream openImageStream(const wchar_t* file) {
@@ -79,8 +86,7 @@ public:
   }
   void beginBurn() {
     filmdisk::require(writable,"Read-only inspection cannot start a burn.");
-    auto client=vStr(L"FilmDisk DVD+R DL");
-    try{recorder.call(L"AcquireExclusiveAccess",{vBool(false),client});locked=true;VariantClear(&client);}catch(...){VariantClear(&client);throw;}
+    acquireDvdRecorderLock(recorder);locked=true;
     SetThreadExecutionState(ES_CONTINUOUS|ES_SYSTEM_REQUIRED);
     recorder.call(L"DisableMcn");mcn=true;noData({0x1e,0,0,0,1,0},15);prevented=true;
   }

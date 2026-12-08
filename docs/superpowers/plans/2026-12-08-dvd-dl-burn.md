@@ -14,7 +14,7 @@
 - [x] Pflichtprüfung von Schichtgrenze und Wechselbereich; zusätzliche gewählte Schnell-/Vollprüfung mit echter Fortschrittsanzeige und Fehlern.
 - [x] Native und C#-Tests, bestehende DVD-/Brennregressionen und App-Build ausführen. Auch die native SHA256-Routine wurde an der vollständigen tatsächlichen Master-ISO geprüft, ohne Recorder-Zugriff.
 - [x] Version 0.3.4 separat paketieren, Desktop-Verknüpfungen aktualisieren, geänderten Brennablauf dokumentieren und öffentliche Quellen ohne private Daten synchronisieren.
-- [ ] Positive Read-only-Geräteprobe mit eingelegter gebrannter DVD; kein Schreibbefehl. Beim ersten Versuch war G: leer, deshalb wurde ausdrücklich kein positiver Befund gemeldet.
+- [x] Positive Read-only-Geräteprobe mit eingelegtem DVD+R-DL-Medium; kein Schreibbefehl. Nach dem Clientnamen-Hotfix 0.3.5 bestanden auch der echte Acquire-/Release-Aufruf am ausgewählten Brenner und 47 native Prüfungen. Die physische Brennabnahme bleibt davon getrennt.
 - [ ] Erster kontrollierter Brennlauf auf frischem DVD+R DL und anschließende Daten-/Wohnzimmerplayer-Abnahme. Kein automatischer Brennstart nur durch die Softwarebereitstellung.
 
 ## Technische Quellen
