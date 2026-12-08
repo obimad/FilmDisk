@@ -40,7 +40,7 @@ function parseIfo(b){
  for(let i=0;i<b.readUInt16BE(table);i++){
   inside(table+12+8*i,4);const at=table+b.readUInt32BE(table+12+8*i);inside(at,236);
   const map=at+b.readUInt16BE(at+230),cp=at+b.readUInt16BE(at+232),cells=[];inside(map,b[at+2]);inside(cp,b[at+3]*24);
-  let time=0;for(let j=0;j<b[at+3];j++){const c=cp+j*24,duration=dvdTime(c+4);cells.push({start:time,first:b.readUInt32BE(c+8),last:b.readUInt32BE(c+20)});time+=duration;}
+  let time=0;for(let j=0;j<b[at+3];j++){const c=cp+j*24,duration=dvdTime(c+4);cells.push({start:time,first:b.readUInt32BE(c+8),last:b.readUInt32BE(c+20),offset:c,seamless:!!(b[c]&8)});time+=duration;}
   const programs=[];for(let j=0;j<b[at+2];j++){const index=b[map+j]-1;if(!cells[index])throw Error('DVD: Programm verweist auf fehlende Zelle.');programs.push(cells[index]);}
   pgcs.push({programs,cells});
  }

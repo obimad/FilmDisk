@@ -20,3 +20,5 @@ neroerr.txt
 .env.*
 Brennsuite/
 **/node_modules/
+**/__pycache__/
+*.pyc

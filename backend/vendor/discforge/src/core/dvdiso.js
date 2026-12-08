@@ -154,7 +154,9 @@ function dvdOrder(names) {
  * Plan the image for a DVD-Video folder (containing VIDEO_TS, optionally AUDIO_TS).
  * Returns a layout with every structure's sector and the ordered file list.
  */
-function planDvdImage(srcDir, label) {
+function planDvdImage(srcDir, label, { videoPaddingSectors = 0, alignTotalSectors = 1 } = {}) {
+  if (!Number.isInteger(videoPaddingSectors) || videoPaddingSectors < 0 || videoPaddingSectors > 15) throw new Error('Invalid DVD video Padding.');
+  if (![1, 16].includes(alignTotalSectors)) throw new Error('Invalid DVD sector alignment.');
   const now = new Date();
   // ---------- gather the tree (root -> AUDIO_TS, VIDEO_TS [, other dirs/files]) ----------
   const readDir = (abs, name, depth) => {
@@ -220,10 +222,12 @@ function planDvdImage(srcDir, label) {
   }
   // UDF file entries
   for (const f of files) f.udfFe = next++;
+  // Move the entire DVD video area together: all IFO-relative addresses stay valid.
+  next += videoPaddingSectors;
   // file data, contiguous
   for (const f of files) { f.lba = next; next += Math.ceil(f.size / SECTOR); }
   const lastData = next;
-  const total = lastData + 1; // + closing anchor (AVDP) in the final sector
+  const total = Math.ceil((lastData + 1) / alignTotalSectors) * alignTotalSectors;
   return { now, root, dirs, files, ptL, ptM, ptSize, ptSectors, fsdLba, fsdTermLba, total, label };
 }
 
@@ -432,8 +436,8 @@ function buildMetadata(L) {
  * Write a DVD-Video ISO image from an authored folder. onProgress(fraction).
  * ctx (optional) supports cancellation via ctx.check().
  */
-async function writeDvdIso(srcDir, isoPath, label, { onProgress = () => {}, ctx = null } = {}) {
-  const L = planDvdImage(srcDir, label);
+async function writeDvdIso(srcDir, isoPath, label, { onProgress = () => {}, ctx = null, videoPaddingSectors = 0, alignTotalSectors = 1 } = {}) {
+  const L = planDvdImage(srcDir, label, { videoPaddingSectors, alignTotalSectors });
   const blocks = buildMetadata(L);
   const out = fs.openSync(isoPath, 'w');
   const totalBytes = L.total * SECTOR;

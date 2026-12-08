@@ -1,5 +1,28 @@
 # Prüfstand – 08.12.2026
 
+## Version 0.3.3 – tatsächlicher vollständiger DVD-DL-Masterexport
+
+Der neue Master wurde ausdrücklich über die laufende FilmDisk-Oberfläche erstellt: separate Version 0.3.3 mit `--no-burner-probe` gestartet, eine getrennte Kopie des ursprünglichen Projekts geladen und im Reiter Ausgabe die echte Schaltfläche „Disc erstellen“ betätigt. Regulärer WPF-Menürenderer, SuiteService, automatische Hardwarewahl, Neukodierung aller acht Videos, DVD-Authoring, Kapitelabgleich, Masterplanung und ISO-Writer liefen durch. Geeignete Tonspuren können dabei unverändert übernommen werden. Kein separater Reparatur-/Remux-Sonderweg, keine Veränderung der Original-ISO, kein Brennerzugriff.
+
+Der erzeugte DVD+R-DL-OTP-Master hat 6.491.701.248 Byte, 3.169.776 Sektoren, L0 1.635.648 und L1 1.534.128 Sektoren. Ein Vorlaufsektor verschiebt die gesamte Videozone gemeinsam auf den gewählten ECC-ausgerichteten Zellanfang: VTS 1, PGC 1, Zelle 17 bei 4.598,4 Sekunden. IFO und BUP markieren diese Zelle als nicht nahtlos. Relative VMG-/VTS-/VOB-Adressen stimmen mit dem tatsächlichen ISO-Layout überein. Das Master-Protokoll enthält SHA256 und die maßgebliche `l0Sectors`-Angabe; `lba` ist die Position vor dem Vorlaufpadding.
+
+Prüfungen der tatsächlichen Datei bestanden:
+
+- Alle 15.380 GOP-Startinformationen, IFO/BUP, zusammenhängende VOBs, relative Sektoradressen, Layerfenster, ECC und Master-SHA256 geprüft. Alle 17 Disc-Dateien stimmen bytegenau zwischen Authoring-Ordner und ISO überein.
+- Tatsächliche Kapiteltabellen: 29 Hauptfilmkapitel und jeweils ein Kapitel pro Bonusfilm. Jeder Kapiteleinstieg einschließlich Intro wurde unabhängig aus ISO-Sektoren als Bild dekodiert.
+- Alle Video- und Audioströme vollständig mit FFmpeg dekodiert, mit Fehlerabbruch bei Dekodierfehlern: Titelset 1 enthält 229.418 Bilder, das Intro 387 Bilder. Auch sämtliche Menügruppen wurden vollständig dekodiert.
+- Intro-UOP-Sperren im tatsächlichen IFO und allen 26 Intro-NAV-Paketen vorhanden. libVLC startet das Intro und erreicht anschließend das Hauptmenü.
+- Tatsächliche libVLC-Navigation: Hauptmenü → Bonus → Zurück → Hauptfilm; alle fünf vorhandenen Bonusbuttons starten den richtigen Titel und kehren nach dem tatsächlichen Clipende zurück. Eine zusätzliche Bonusdatei bleibt wie im Originalprojekt ohne eigenen Menübutton.
+- Alle 29 Hauptfilmkapitel im Player direkt angesprungen; dabei tatsächliche Kapitelnummer, Zeitposition und neu dekodierte Bilder geprüft. Rund um den geplanten Layer-Break läuft das Bild kontinuierlich weiter, mit 141 zusätzlichen ausgegebenen Bildern im Testfenster.
+
+Der Player-Test sprang zunächst in das letzte Sekundenfragment eines Clips. libdvdnav meldete `idx out of bounds idx=201 201` und setzte den Clip an den Anfang zurück. Die protokollierte Fehlerursache lag in diesem Test-Zeitsprung. Der endgültige Test spielt die letzten fünf Sekunden bis zum tatsächlichen Ende ab und prüft dann die DVD-Post-Kommandos. Für die Menünavigation normalisiert eine aus dem Authoring-Navigationsgraphen abgeleitete Tastenfolge alle möglichen Anfangsauswahlen auf eine bekannte Auswahl; die Video-Memory-Callbacks wurden nicht als Beleg für die DVD-Highlight-Ebene verwendet.
+
+Zusätzlich bestehen die PAL-/NTSC-/CPU-/QSV-Pipelines, Core-/WPF-Regeln und die neuen Layer-Break-Regressionen. Eine isolierte Metadatenkopie in tatsächlicher Disc-Größe bestätigt gültige Planung und Ablehnung falscher L0-Werte bzw. nahtloser Wechselzellen; Original-IFO/BUP bleiben dabei identisch.
+
+**Keine physische Freigabe:** DVD-DL-Brennen bleibt gesperrt. Weder der Laser-Schichtwechsel auf einem Rohling noch die Wiedergabe auf einem Wohnzimmerplayer wurde geprüft. Die Dateiprüfungen ersetzen diese noch erforderliche Abnahme vor einer erneuten Serienverteilung nicht. Die Brennsoftware muss später die ausgewiesenen 1.635.648 L0-Sektoren unverändert anwenden.
+
+Reproduktion: `node backend/dvd-layer-break-test.cjs`; `node backend/dvd-layer-break-integration.cjs <DVD-Ordner> <frischer-Fixtureordner>`; `node backend/dvd-master-verify.cjs <Master.iso> <FilmDisk-Arbeitsordner> <Prüfordner> [ffmpeg.exe]`; `python tests/dvd-master-playback.py <Master.iso> <FilmDisk-Arbeitsordner> <Prüfordner>`. Die letzten Prüfungen benötigen eine vorhandene VLC-/Pillow-Installation und greifen ausschließlich auf die angegebenen lokalen Dateien zu.
+
 ## Version 0.3.2 – DVD-Video und Kapitel
 
 Die Prüfung der wiedergefundenen Original-DVD-ISO bestätigte fehlende Sequenzheader an späteren Video-Einstiegen. Ihr Hauptfilm besitzt 29 Kapitel und 29 Zellen; der Ein-Zellen-Befund eines älteren Zwischenstands gilt dafür nicht. Details: [Original-ISO](reviews/2026-12-08-original-dvd-iso-review.md), [Codeprüfung und Reproduktionen](reviews/2026-12-07-dvd-dual-layer-review.md). Die Originaldatei blieb unverändert. Kein optisches Gerät wurde abgefragt, kein Image gemountet, keine Brennung gestartet.

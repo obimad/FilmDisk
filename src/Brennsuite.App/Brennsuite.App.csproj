@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Brennsuite</AssemblyName>
-    <Version>0.3.2</Version>
+    <Version>0.3.3</Version>
     <Product>FilmDisk</Product>
     <Authors>Digital Audit</Authors>
     <ApplicationIcon>Assets/Brennsuite.ico</ApplicationIcon>

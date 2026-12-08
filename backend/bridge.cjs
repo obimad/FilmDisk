@@ -11,6 +11,7 @@ const {encodeTitle,encodeMenu}=require('./encode.cjs');
 const {durationWeights}=require('./progress.cjs');
 const {validateMenuNavigation}=require('./dvd-navigation.cjs');
 const {assertSingleLayer,resolveEncodedChapters,validateTitleChapters,validateDvdFolder}=require('./dvd-safety.cjs');
+const {prepareDvdMaster,validateLayerBreak,imageSha256}=require('./dvd-layer-break.cjs');
 const root=path.resolve(__dirname,'..');
 function emit(percent,message,stagePercent=null){process.stdout.write(JSON.stringify({percent,message,stagePercent})+'\n');}
 function css(color){return /^#[0-9a-f]{8}$/i.test(color)?'#'+color.slice(3)+color.slice(1,3):color;}
@@ -76,7 +77,7 @@ async function authorDvd(ctx,tools,p,plan,titles,intro,menus,out,work){
 async function main(){
   const job=JSON.parse(fs.readFileSync(process.argv[2],'utf8').replace(/^\uFEFF/,''));
   const p=job.project,output=job.output,work=guardWork(job.work),menuDir=path.resolve(job.menuDir);
-  if(p.Format==='Dvd'&&p.CapacityGb>4.7&&output.Kind!=='Folder')assertSingleLayer(p.CapacityGb*1e9);
+  if(p.Format==='Dvd'&&p.CapacityGb>4.7&&output.Kind==='Burn')assertSingleLayer(p.CapacityGb*1e9);
   if(menuDir!==path.join(work,'menus'))throw Error('Menüordner liegt außerhalb des Jobs.');
   for(const m of p.Media){safeId(m.Id);local(m.Path);}
   for(const page of p.Menus){safeId(page.Id);if(page.BackgroundPath)local(page.BackgroundPath);if(page.AudioPath)local(page.AudioPath);for(const e of page.Elements){safeId(e.Id);if(e.ImagePath)local(e.ImagePath);}}
@@ -136,6 +137,8 @@ async function main(){
     update(93,'DVD-Video und Decoder-Einsprungpunkte prüfen …');
     await validateDvdFolder(authored,ctx,f=>update(93+f*.8,'DVD-Video und Decoder-Einsprungpunkte prüfen …',f*100));
   }
+  const dvdMaster=p.Format==='Dvd'&&output.Kind!=='Folder'?prepareDvdMaster(authored,p.Name):null;
+  if(dvdMaster)emit(percent,`DVD-DL-Master: Layer 0 ${dvdMaster.l0Sectors} Sektoren · VTS ${dvdMaster.vts}, PGC ${dvdMaster.pgc}, Zelle ${dvdMaster.cell}. Physische Player-Abnahme steht aus.`);
   ctx.check();const size=dirSize(authored);
   if(size>p.CapacityGb*1e9*.99)throw Error(`Disc-Struktur ist ${(size/1e9).toFixed(2)} GB groß und passt nicht auf ${p.CapacityGb} GB. Keine automatische Qualitätsänderung.`);
   update(94,'Disc-Dateien fertigstellen');const finalPath=path.resolve(output.Path);
@@ -143,18 +146,27 @@ async function main(){
     if(fs.existsSync(finalPath)&&fs.readdirSync(finalPath).length)throw Error('Ausgabeordner ist nicht leer.');
     fs.cpSync(authored,finalPath,{recursive:true,errorOnExist:true,force:false});
   }else{
-    if(p.Format==='Dvd')assertSingleLayer(size);
+    if(p.Format==='Dvd'&&!dvdMaster)assertSingleLayer(size);
     if(fs.existsSync(finalPath)&&!output.Overwrite)throw Error('Zieldatei existiert bereits.');
     const partial=finalPath+'.partial';
     if(fs.existsSync(partial))throw Error('Eine unvollständige Ausgabe existiert bereits: '+partial);
     emit(percent,'ISO-Datei erstellen – ohne Brennerzugriff …');
     try{
-      if(p.Format==='Dvd')await writeDvdIso(authored,partial,p.Name.replace(/[^A-Za-z0-9_]/g,'_').slice(0,32),{ctx,onProgress:f=>update(94+5.9*f,`DVD-ISO schreiben · ${(100*f).toFixed(1)} %`,f*100)});
+      if(p.Format==='Dvd'){
+        const written=await writeDvdIso(authored,partial,p.Name.replace(/[^A-Za-z0-9_]/g,'_').slice(0,32),{ctx,...(dvdMaster?{videoPaddingSectors:dvdMaster.videoPaddingSectors,alignTotalSectors:16}:{}),onProgress:f=>update(94+5.9*f,`DVD-ISO schreiben · ${(100*f).toFixed(1)} %`,f*100)});
+        if(dvdMaster){
+          validateLayerBreak(dvdMaster,written.files,f=>fs.readFileSync(path.join(authored,'VIDEO_TS',f.name)),written.sectors);
+          dvdMaster.isoFile=path.basename(finalPath);dvdMaster.bytes=written.sectors*2048;
+          dvdMaster.sha256=await imageSha256(partial,ctx,f=>update(99.9,'DVD-DL-Master: ISO-Prüfsumme erstellen …',f*100));
+          fs.writeFileSync(partial+'.dvd-master.json',JSON.stringify(dvdMaster,null,2));
+        }
+      }
       else await makeIso(ctx,authored,partial,p.Name,'bd',f=>update(94+5.9*f,`UDF-2.50-ISO schreiben · ${(100*f).toFixed(1)} %`,f*100));
       ctx.check();fs.renameSync(partial,finalPath);
+      if(dvdMaster)fs.renameSync(partial+'.dvd-master.json',finalPath+'.dvd-master.json');
     }catch(error){emit(percent,'Ausgabe unvollständig; .partial bleibt zur Prüfung erhalten.');throw error;}
   }
-  fs.writeFileSync(path.join(work,'result.json'),JSON.stringify({format:p.Format,size,output:finalPath,introLocked:!!intro&&p.LockIntro,isoUdf:p.Format==='Dvd'?'1.02':'2.50',...(p.Format==='Dvd'?{resolvedDvdChapters:plan.films.map(m=>({id:m.Id,name:m.Name,seconds:plan.chapters.get(m.Id)}))}:{})},null,2));
+  fs.writeFileSync(path.join(work,'result.json'),JSON.stringify({format:p.Format,size,output:finalPath,introLocked:!!intro&&p.LockIntro,isoUdf:p.Format==='Dvd'?'1.02':'2.50',...(p.Format==='Dvd'?{resolvedDvdChapters:plan.films.map(m=>({id:m.Id,name:m.Name,seconds:plan.chapters.get(m.Id)})),dvdMaster}:{})},null,2));
   clearInterval(heartbeat);emit(100,'Ausgabe fertig: '+finalPath);
 }
 if(require.main===module)main().catch(error=>{emit(0,'FEHLER: '+error.message);process.stderr.write(error.stack+'\n');process.exitCode=1;});

@@ -5,8 +5,8 @@ namespace Brennsuite.Core;
 public static class DvdSafetyPolicy
 {
     public const long SingleLayerLimit=4_700_000_000;
-    public const string DualLayerNotice="DVD-Dual-Layer ist für ISO/Brennen vorläufig gesperrt: Ein verlässlich gesteuerter physischer Layer-Break ist noch nicht abgenommen. DVD 4,7 GB wählen oder einen Disc-Ordner für externes Mastering ausgeben.";
-    public static List<string> ValidateOutput(DiscProject project,OutputRequest output)=>project.Format==DiscFormat.Dvd&&project.CapacityGb>4.7&&output.Kind!=OutputKind.Folder?[DualLayerNotice]:[];
+    public const string DualLayerNotice="DVD-Dual-Layer-Brennen ist vorläufig gesperrt: Die physische Layer-Break-/Player-Abnahme steht aus. Im Projekt einen DVD+R-DL-Master als ISO mit Master-Protokoll erstellen oder DVD 4,7 GB wählen.";
+    public static List<string> ValidateOutput(DiscProject project,OutputRequest output)=>project.Format==DiscFormat.Dvd&&project.CapacityGb>4.7&&output.Kind==OutputKind.Burn?[DualLayerNotice]:[];
 
     public static async Task ValidateImageAsync(string path,IProgress<JobProgress> progress,CancellationToken cancellationToken=default)
     {

@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.3.3
+
+- Regulärer DVD-DL-Master-ISO-Export mit DVD+R-DL-OTP-Planung: vorhandenen Zellanfang im zulässigen Layerfenster wählen, gesamte Videozone gemeinsam auf 16-Sektor-Grenze verschieben und die gewählte Zelle im neuen IFO/BUP als nicht nahtlos kennzeichnen.
+- Relative VMG-/VTS-/VOB-Adressen, IFO/BUP-Gleichheit, zusammenhängende Titel-VOBs und Layerkapazitäten prüfen. Exakte L0-Sektoranzahl, Masterdaten und SHA256 in `.dvd-master.json` mitliefern.
+- DVD-DL-Brennen bleibt bis zur physischen Geräte-/Player-Abnahme gesperrt. Die Dateiprüfung besitzt einen getrennten Master-Testmodus; der Brennweg benutzt weiterhin die Sperre.
+- Prüfwerkzeuge für vollständige ISO-Dateigleichheit, unabhängige Kapitel-Dekodierung, vollständiges Video/Ton-Dekodieren und tatsächliche libVLC-Menü-/Kapitelwiedergabe.
+
 ## 0.3.2
 
 - Wiederholte MPEG-2-Sequenzheader an DVD-Video-Einsprüngen ergänzen, auch bei Quick Sync sowie Menü- und Introclips. Geschlossene GOPs ausdrücklich anfordern.

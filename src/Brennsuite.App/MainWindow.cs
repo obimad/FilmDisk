@@ -528,7 +528,7 @@ public sealed partial class MainWindow : Window
         Check(panel, "Startintro gegen Überspringen sperren", _project.LockIntro, value => { _project.LockIntro = value; Dirty(); }); ((CheckBox)panel.Children[^1]).Margin = new Thickness(0, 3, 0, 6);
         CompactChoice(panel, "Ausgabe", new[] { new Option("ISO-Image (ohne Laufwerk)", OutputKind.Iso), new Option("Disc-Ordner", OutputKind.Folder), new Option("Auf Rohling brennen", OutputKind.Burn) }, _output.Kind, value => { _output.Kind = (OutputKind)value; _output.Path = Path.Combine(_project.OutputFolder, SafeName(_project.Name) + (_output.Kind == OutputKind.Folder ? "-Disc" : ".iso")); OutputProperties(); });
         if (_project.Format == DiscFormat.Dvd && _project.CapacityGb > 4.7)
-            Note(panel, _output.Kind == OutputKind.Folder ? "DVD-DL: Disc-Ordner nur für externes Layer-Break-Mastering. Noch keine Freigabe für physische Player." : DvdSafetyPolicy.DualLayerNotice);
+            Note(panel, _output.Kind == OutputKind.Folder ? "DVD-DL: Disc-Ordner nur für externes Layer-Break-Mastering. Noch keine Freigabe für physische Player." : _output.Kind == OutputKind.Iso ? "DVD+R-DL: Master-ISO mit geplantem Layer-Break und Master-Protokoll. Physische Player-Abnahme steht aus; direktes Brennen bleibt gesperrt." : DvdSafetyPolicy.DualLayerNotice);
         FolderField(panel, "ISO-/Ausgabeordner", false); FolderField(panel, "Disc-/Arbeitsdateien", true); OutputFileField(panel);
         if (_output.Kind == OutputKind.Burn)
         {
@@ -625,6 +625,7 @@ public sealed partial class MainWindow : Window
             progress.Flush(); _progress.Value = 100; _totalStatus.Text = "Gesamtfortschritt · 100 %"; EndStageProgress("Phase abgeschlossen · 100 %", true); _status.Text = "Ausgabe erfolgreich erstellt."; _boundedOutputLog.Append("Ausgabe erfolgreich erstellt: " + _output.Path); _log.Text = _boundedOutputLog.ToString(); if (_probeBurnersAtStartup) await LoadArchive();
             var outcome = _output.Kind == OutputKind.Burn ? BurnVerification.Completion(_output.Verification) : "Die Disc-Ausgabe wurde erfolgreich erstellt.";
             if(_output.Kind==OutputKind.Folder&&_project.Format==DiscFormat.Dvd&&_project.CapacityGb>4.7)outcome="DVD-DL-Masterordner erstellt. Vor dem Brennen sind externes Layer-Break-Mastering und eine Player-Abnahme erforderlich.";
+            if(_output.Kind==OutputKind.Iso&&_project.Format==DiscFormat.Dvd&&File.Exists(_output.Path+".dvd-master.json"))outcome="DVD+R-DL-Master-ISO erstellt. Die Datei .dvd-master.json enthält Layer-Break und SHA256. Physische Player-Abnahme steht aus; noch keine Freigabe zur Verteilung.";
             MessageBox.Show(this, outcome + "\n" + _output.Path, "FilmDisk", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (OperationCanceledException) { EndStageProgress("Phase abgebrochen."); _status.Text = "Export abgebrochen."; _boundedOutputLog.Append("Vom Benutzer abgebrochen."); _log.Text = _boundedOutputLog.ToString(); }
