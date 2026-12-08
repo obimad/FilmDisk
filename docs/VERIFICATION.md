@@ -16,6 +16,8 @@ Bei fehlender Bereitschaft in der Bereinigung sendet FilmDisk keine eigenen Entn
 
 **Physische Bestätigung offen:** Dieser Arbeitslauf verbraucht keinen Rohling und greift auf kein optisches Gerät zu. Er schließt bestätigte Software-/Testlücken, beweist aber weder die Ursache alter L-EC-Lesefehler noch die Qualität einer künftigen Brennung. Keine Serienfreigabe aus der Simulation ableiten.
 
+Das [abschließende unabhängige Claude-Review](reviews/2026-12-08-dvd-dl-hardening-review.md) bestätigt die Korrekturen und nennt verbleibende Grenzen, einschließlich des seltenen Fehler-Aufräumpfads nach zurückgestellter Sense-Meldung. Der ausgelieferte App-/Core-Stand wurde aus dem geprüften öffentlichen Quellstand `5f26cb8` neu gebaut und zusammen mit dem dort gebauten nativen Helfer erneut geprüft. Desktop-Verknüpfung und Startskripte verweisen auf die separate Distribution 0.3.7; laufende ältere Instanzen werden nicht beendet.
+
 ## Version 0.3.6 – Abschlusssteuerung und automatischer Auswurf
 
 Beim physischen Brennversuch mit 0.3.5 endete der Auftrag nach Übertragung aller ISO-Sektoren, vor der Leseprüfung, mit Sense `0B/4E/00` beim Abschluss. Die anschließend ausdrücklich erlaubte lesende Prüfung meldete Discstatus 1 und Sitzungsstatus 1 statt geschlossenem Status 2/3. READ CAPACITY lieferte nur einen Sektor; die Prüfung stoppte deshalb vor einem irreführenden Datenvergleich. Diese Disc ist nicht freigegeben. Keine Reparatur-/Abschlussbefehle wurden durch die Nachprüfung gesendet. Frühere Prüflinge mit Lesefehlern bzw. auf einem zweiten Laufwerk bestandener Stichprobe sind davon getrennt dokumentiert.

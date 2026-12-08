@@ -19,7 +19,7 @@ Vom Nutzer am 08.12.2026 nach Ursachenanalyse und Claude-Review ausdrücklich zu
 - [x] Native Kontrollen und Adapterfunktionen korrigiert
 - [x] Core-Abbruch/Quittung und tatsächliche UI-Prüfstufe korrigiert
 - [x] Tests einschließlich Mutation und virtuellem Master-Datenfluss bestanden
-- [ ] Unabhängiges Claude-Review abgearbeitet
-- [ ] Neue Distribution und Verknüpfungen verifiziert
+- [x] Unabhängiges Claude-Review abgearbeitet
+- [x] Neue Distribution und Verknüpfungen verifiziert
 
 Die Maßnahmen beheben nachgewiesene Kontroll-/Testlücken, nicht die unbewiesene physische Ursache der alten fehlerhaften Rohlinge. Bereits gebrannte Discs werden nicht verändert.
